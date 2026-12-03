@@ -1,47 +1,25 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React from 'react';
+import { Link, Navigate } from 'react-router-dom';
 import { FiArrowLeft, FiLock } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
-import AuthPortalPage from '../../pages/AuthPortalPage';
 
 export default function AdminRouteGuard({ children }) {
-  const { loading, isAuthenticated, isAdmin, user, enterAdminSession } = useAuth();
-  const [autoFailed, setAutoFailed] = useState(false);
-  const enteredRef = useRef(false);
+  const { loading, isAuthenticated, isAdmin, user } = useAuth();
 
-  useEffect(() => {
-    if (loading || isAuthenticated || autoFailed || enteredRef.current) return;
-    enteredRef.current = true;
-    enterAdminSession()
-      .then((res) => {
-        if (!res?.ok) {
-          setAutoFailed(true);
-        }
-      })
-      .catch(() => {
-        setAutoFailed(true);
-      });
-  }, [loading, isAuthenticated, autoFailed, enterAdminSession]);
-
-  // Immediately render Admin Dashboard as soon as admin session is active
-  if (isAuthenticated && isAdmin) {
-    return children;
-  }
-
-  if (loading || (!isAuthenticated && !autoFailed)) {
+  if (loading) {
     return (
       <div className="sz-adm-guard-screen">
         <div className="sz-adm-guard-card">
           <div className="spinner-border spinner-border-sm text-primary mb-3" role="status" />
-          <div className="fw-semibold text-dark">Opening SportZone Admin Dashboard...</div>
-          <div className="small text-secondary mt-1">Preparing administration workspace</div>
+          <div className="fw-semibold text-dark">Verifying administrator session...</div>
         </div>
       </div>
     );
   }
 
+  // Strictly require real Admin or Super Admin authentication (no auto-login bypass)
   if (!isAuthenticated) {
-    return <AuthPortalPage adminMode />;
+    return <Navigate to="/admin/login" replace />;
   }
 
   if (!isAdmin) {
@@ -57,7 +35,7 @@ export default function AdminRouteGuard({ children }) {
             is restricted to authorized SportZone administrators only.
           </p>
           <div className="d-flex justify-content-center gap-2 flex-wrap">
-            <Link to="/" className="sz-adm-btn sz-adm-btn-primary text-decoration-none">
+            <Link to="/home" className="sz-adm-btn sz-adm-btn-primary text-decoration-none">
               <FiArrowLeft size={15} />
               Back to Website
             </Link>

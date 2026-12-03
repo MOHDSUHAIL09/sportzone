@@ -49,10 +49,6 @@ export function AdminCurrentBetPage() {
             Read-only inspection of recorded simulated sports bet entries ({total} records). Outcomes are settled strictly by SportsAPI data.
           </p>
         </div>
-        <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" onClick={loadBets}>
-          <FiRefreshCw size={14} />
-          <span>Refresh</span>
-        </button>
       </div>
 
       {error && <div className="alert alert-danger py-2 px-3 small mb-3">{error}</div>}

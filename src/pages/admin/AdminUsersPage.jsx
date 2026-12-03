@@ -1,25 +1,30 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FiMoreVertical,
-  FiRefreshCw,
   FiSearch,
+  FiShield,
   FiUserPlus,
 } from 'react-icons/fi';
 import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../services/apiClient';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
+import AccountActionMenu from '../../components/admin/AccountActionMenu';
+import { useAuth } from '../../context/AuthContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 
 export default function AdminUsersPage({ defaultStatus = 'all' }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { isSuperAdmin, refreshMe } = useAuth();
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
   const [statusFilter, setStatusFilter] = useState(defaultStatus);
+  const [roleFilter, setRoleFilter] = useState('all');
   const [transferFilter, setTransferFilter] = useState('all');
   const [withdrawalFilter, setWithdrawalFilter] = useState('all');
   const [sortBy, setSortBy] = useState('createdAt');
@@ -28,8 +33,7 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
 
-  const [openMenuId, setOpenMenuId] = useState(null);
-  const menuContainerRef = useRef(null);
+  const [openMenu, setOpenMenu] = useState(null); // { user, anchorEl }
 
   // Active modals / sheets
   const [profileModal, setProfileModal] = useState(null);
@@ -40,20 +44,19 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
   const [blockReason, setBlockReason] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
 
+  const urlSearchQuery = searchParams.get('search') || '';
+
+  useEffect(() => {
+    setSearch(urlSearchQuery);
+    setPage(1);
+  }, [urlSearchQuery]);
+
   useEffect(() => {
     setStatusFilter(defaultStatus);
     setPage(1);
   }, [defaultStatus]);
 
-  useEffect(() => {
-    function handleOutside(e) {
-      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target)) {
-        setOpenMenuId(null);
-      }
-    }
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
+  const closeActionMenu = useCallback(() => setOpenMenu(null), []);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -63,6 +66,7 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
         params: {
           search,
           status: statusFilter,
+          role: isSuperAdmin && roleFilter !== 'all' ? roleFilter : undefined,
           transfer: transferFilter,
           withdrawal: withdrawalFilter,
           sortBy,
@@ -77,11 +81,11 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
         setTotal(data.total || 0);
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to fetch users.'));
+      setError(getApiErrorMessage(err, 'Failed to fetch accounts.'));
     } finally {
       setLoading(false);
     }
-  }, [search, statusFilter, transferFilter, withdrawalFilter, sortBy, sortDir, page]);
+  }, [search, statusFilter, isSuperAdmin, roleFilter, transferFilter, withdrawalFilter, sortBy, sortDir, page]);
 
   useEffect(() => {
     fetchUsers();
@@ -98,7 +102,7 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
   }
 
   async function openViewProfile(u) {
-    setOpenMenuId(null);
+    setOpenMenu(null);
     setProfileModal({ loading: true, user: u });
     try {
       const { data } = await apiClient.get(`/admin/users/${u.id}`);
@@ -110,7 +114,7 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
   }
 
   function openEditUser(u) {
-    setOpenMenuId(null);
+    setOpenMenu(null);
     setEditModal({
       id: u.id,
       username: u.username,
@@ -165,7 +169,7 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
           `${fundModal.operation === 'credit' ? 'Added' : 'Deducted'} ${Number(fundModal.amount).toLocaleString()} virtual credits for ${fundModal.user.username}.`
         );
         setFundModal(null);
-        fetchUsers();
+        await Promise.all([fetchUsers(), refreshMe({ silent: true })]);
       }
     } catch (err) {
       setError(getApiErrorMessage(err, 'Fund adjustment failed.'));
@@ -235,26 +239,42 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
 
   const headingTitle =
     defaultStatus === 'active'
-      ? 'Active Users'
+      ? isSuperAdmin
+        ? 'Active Accounts'
+        : 'Active Assigned Users'
       : defaultStatus === 'blocked'
-      ? 'Blocked Users'
-      : 'All Users';
+      ? isSuperAdmin
+        ? 'Blocked Accounts'
+        : 'Blocked Assigned Users'
+      : isSuperAdmin
+      ? 'All Accounts'
+      : 'My Assigned Users';
 
   return (
-    <div className="sz-adm-page" ref={menuContainerRef}>
+    <div className="sz-adm-page">
       <div className="sz-adm-page-head">
         <div>
           <h1 className="sz-adm-page-title">{headingTitle}</h1>
           <p className="sz-adm-page-sub">
-            Manage registered demo accounts, virtual balances, transfer permissions, and access status ({total} total).
+            {isSuperAdmin
+              ? `Manage Admin and User demo accounts, virtual credit balances, and access status (${total} total).`
+              : `Manage Users assigned to your Admin account, virtual balances, and permissions (${total} total).`}
           </p>
         </div>
         <div className="d-flex gap-2 flex-wrap">
-          <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" onClick={fetchUsers}>
-            <FiRefreshCw size={14} />
-            <span>Refresh</span>
-          </button>
-          <Link to="/admin/create-user" className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm text-decoration-none">
+          {isSuperAdmin && (
+            <Link
+              to="/admin/create-user?role=admin"
+              className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm text-decoration-none"
+            >
+              <FiShield size={14} />
+              <span>Create Admin</span>
+            </Link>
+          )}
+          <Link
+            to="/admin/create-user?role=user"
+            className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm text-decoration-none"
+          >
             <FiUserPlus size={14} />
             <span>Create User</span>
           </Link>
@@ -286,6 +306,20 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
           </div>
 
           <div className="d-flex flex-wrap gap-2">
+            {isSuperAdmin && (
+              <select
+                className="form-select form-select-sm sz-adm-select"
+                value={roleFilter}
+                onChange={(e) => {
+                  setRoleFilter(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="all">All Roles</option>
+                <option value="admin">Admins Only</option>
+                <option value="user">Users Only</option>
+              </select>
+            )}
             {defaultStatus === 'all' && (
               <select
                 className="form-select form-select-sm sz-adm-select"
@@ -334,10 +368,12 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
           <table className="sz-adm-table">
             <thead>
               <tr>
-                <th>User ID</th>
+                <th className="sz-sa-srno-col">Sr. No.</th>
+                <th>Account ID</th>
                 <th className="sz-adm-sortable" onClick={() => toggleSort('username')}>
                   Username {sortBy === 'username' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </th>
+                {isSuperAdmin && <th>Role / Admin</th>}
                 <th className="sz-adm-sortable" onClick={() => toggleSort('fullName')}>
                   Full Name {sortBy === 'fullName' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </th>
@@ -361,24 +397,32 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={12} className="text-center py-4 text-secondary">
-                    Loading users...
+                  <td colSpan={isSuperAdmin ? 14 : 13} className="text-center py-4 text-secondary">
+                    Loading accounts...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="text-center py-4 text-secondary">
-                    No matching users found.
+                  <td colSpan={isSuperAdmin ? 14 : 13} className="text-center py-4 text-secondary">
+                    No matching accounts found.
                   </td>
                 </tr>
               ) : (
-                users.map((u) => (
+                users.map((u, idx) => (
                   <tr key={u.id}>
+                    <td className="sz-sa-srno-col fw-semibold text-secondary">{(page - 1) * 12 + idx + 1}</td>
                     <td className="font-monospace small text-nowrap">{u.id}</td>
-                    <td className="fw-semibold text-dark text-nowrap">
-                      {u.username}
-                      {u.role === 'admin' && <span className="sz-adm-meta ms-1">· Admin</span>}
-                    </td>
+                    <td className="fw-semibold text-dark text-nowrap">{u.username}</td>
+                    {isSuperAdmin && (
+                      <td className="text-nowrap small">
+                        <span className={`sz-adm-role-tag is-${u.role}`}>
+                          {u.role === 'admin' ? 'Admin' : 'User'}
+                        </span>
+                        {u.parentAdminUsername && (
+                          <span className="sz-adm-meta ms-1">· {u.parentAdminUsername}</span>
+                        )}
+                      </td>
+                    )}
                     <td className="text-nowrap">{u.fullName}</td>
                     <td className="text-nowrap small">{u.mobile}</td>
                     <td className="small">{u.email}</td>
@@ -404,130 +448,21 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
                     <td className="text-nowrap small text-secondary">
                       {u.lastLoginAt ? formatDateTimeShort(u.lastLoginAt) : 'Never'}
                     </td>
-                    <td className="text-end position-relative">
+                    <td className="text-end">
                       <button
                         type="button"
                         className="sz-adm-icon-btn"
                         aria-label={`Actions for ${u.username}`}
-                        onClick={() => setOpenMenuId((cur) => (cur === u.id ? null : u.id))}
+                        aria-expanded={openMenu?.user?.id === u.id}
+                        onClick={(e) => {
+                          const anchorEl = e.currentTarget;
+                          setOpenMenu((cur) =>
+                            cur?.user?.id === u.id ? null : { user: u, anchorEl }
+                          );
+                        }}
                       >
                         <FiMoreVertical size={16} />
                       </button>
-
-                      {openMenuId === u.id && (
-                        <div className="sz-adm-action-menu" role="menu">
-                          <button type="button" onClick={() => openViewProfile(u)}>View Profile</button>
-                          <button type="button" onClick={() => openEditUser(u)}>Edit User</button>
-                          {u.status === 'active' ? (
-                            <button
-                              type="button"
-                              className="text-danger"
-                              disabled={u.role === 'admin'}
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                setBlockReason('');
-                                setConfirmState({ type: 'block', user: u });
-                              }}
-                            >
-                              Block User
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="text-success"
-                              onClick={() => {
-                                setOpenMenuId(null);
-                                setConfirmState({ type: 'unblock', user: u });
-                              }}
-                            >
-                              Unblock User
-                            </button>
-                          )}
-                          <div className="sz-adm-menu-sep" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              setFundModal({ user: u, operation: 'credit', amount: '', remarks: '' });
-                            }}
-                          >
-                            Add Demo Funds
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              setFundModal({ user: u, operation: 'debit', amount: '', remarks: '' });
-                            }}
-                          >
-                            Deduct Demo Funds
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              navigate(`/admin/fund-transfer?receiver=${encodeURIComponent(u.id)}`);
-                            }}
-                          >
-                            Transfer Virtual Funds
-                          </button>
-                          <div className="sz-adm-menu-sep" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              setConfirmState({
-                                type: 'perm-transfer',
-                                user: u,
-                                nextValue: !u.fundTransferEnabled,
-                              });
-                            }}
-                          >
-                            {u.fundTransferEnabled ? 'Disable Fund Transfer' : 'Enable Fund Transfer'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              setConfirmState({
-                                type: 'perm-withdrawal',
-                                user: u,
-                                nextValue: !u.withdrawalEnabled,
-                              });
-                            }}
-                          >
-                            {u.withdrawalEnabled ? 'Disable Simulated Withdrawal' : 'Enable Simulated Withdrawal'}
-                          </button>
-                          <div className="sz-adm-menu-sep" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              navigate(`/admin/account-statement?userId=${encodeURIComponent(u.id)}`);
-                            }}
-                          >
-                            View Account Statement
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              navigate(`/admin/transactions?userId=${encodeURIComponent(u.id)}`);
-                            }}
-                          >
-                            View Transaction History
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenMenuId(null);
-                              setResetPwdModal({ user: u, newPassword: '', newTransactionPassword: '' });
-                            }}
-                          >
-                            Reset Password
-                          </button>
-                        </div>
-                      )}
                     </td>
                   </tr>
                 ))
@@ -535,6 +470,152 @@ export default function AdminUsersPage({ defaultStatus = 'all' }) {
             </tbody>
           </table>
         </div>
+
+        {/* Floating Portal Action Menu */}
+        <AccountActionMenu
+          open={Boolean(openMenu)}
+          anchorEl={openMenu?.anchorEl}
+          onClose={closeActionMenu}
+        >
+          {openMenu?.user && (
+            <>
+              <button type="button" onClick={() => openViewProfile(openMenu.user)}>
+                View Profile
+              </button>
+              <button type="button" onClick={() => openEditUser(openMenu.user)}>
+                Edit Account
+              </button>
+              {openMenu.user.status === 'active' ? (
+                <button
+                  type="button"
+                  className="text-danger"
+                  disabled={openMenu.user.role === 'superadmin'}
+                  onClick={() => {
+                    const target = openMenu.user;
+                    setOpenMenu(null);
+                    setBlockReason('');
+                    setConfirmState({ type: 'block', user: target });
+                  }}
+                >
+                  Block Account
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="text-success"
+                  onClick={() => {
+                    const target = openMenu.user;
+                    setOpenMenu(null);
+                    setConfirmState({ type: 'unblock', user: target });
+                  }}
+                >
+                  Unblock User
+                </button>
+              )}
+              <div className="sz-adm-menu-sep" />
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  setFundModal({ user: target, operation: 'credit', amount: '', remarks: '' });
+                }}
+              >
+                Add Demo Funds
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  setFundModal({ user: target, operation: 'debit', amount: '', remarks: '' });
+                }}
+              >
+                Deduct Demo Funds
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  navigate(`/admin/fund-transfer?receiver=${encodeURIComponent(target.id)}`);
+                }}
+              >
+                Transfer Virtual Funds
+              </button>
+              <div className="sz-adm-menu-sep" />
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  setConfirmState({
+                    type: 'perm-transfer',
+                    user: target,
+                    nextValue: !target.fundTransferEnabled,
+                  });
+                }}
+              >
+                {openMenu.user.fundTransferEnabled
+                  ? 'Disable Fund Transfer'
+                  : 'Enable Fund Transfer'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  setConfirmState({
+                    type: 'perm-withdrawal',
+                    user: target,
+                    nextValue: !target.withdrawalEnabled,
+                  });
+                }}
+              >
+                {openMenu.user.withdrawalEnabled
+                  ? 'Disable Simulated Withdrawal'
+                  : 'Enable Simulated Withdrawal'}
+              </button>
+              <div className="sz-adm-menu-sep" />
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  navigate(`/admin/account-statement?userId=${encodeURIComponent(target.id)}`);
+                }}
+              >
+                View Account Statement
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  const targetRoute =
+                    target.role === 'admin'
+                      ? `/admin/reports/superadmin-credits?userId=${encodeURIComponent(target.id)}`
+                      : `/admin/reports/user-activity?userId=${encodeURIComponent(target.id)}`;
+                  navigate(targetRoute);
+                }}
+              >
+                {openMenu.user.role === 'admin'
+                  ? 'View Super Admin Credit Report'
+                  : 'View User Activity Report'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = openMenu.user;
+                  setOpenMenu(null);
+                  setResetPwdModal({ user: target, newPassword: '', newTransactionPassword: '' });
+                }}
+              >
+                Reset Password
+              </button>
+            </>
+          )}
+        </AccountActionMenu>
 
         {/* Pagination */}
         <div className="sz-adm-pagination">

@@ -75,10 +75,20 @@ function createDefaultState() {
   };
 }
 
-function loadState() {
+function getArenaStorageKey(userId) {
+  return userId ? `sportzone_demo_arena_user_${userId}_v2` : STORAGE_KEY;
+}
+
+function loadState(storageKey = STORAGE_KEY, seedCoins = null) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createDefaultState();
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) {
+      const fresh = createDefaultState();
+      if (typeof seedCoins === 'number') {
+        fresh.coins = seedCoins;
+      }
+      return fresh;
+    }
     const parsed = JSON.parse(raw);
     return {
       ...createDefaultState(),
@@ -100,19 +110,33 @@ const ArenaContext = createContext(null);
 
 export function ArenaProvider({ children }) {
   const { user, settings, updateUserState } = useAuth();
-  const [state, setState] = useState(loadState);
+  const activeStorageKey = getArenaStorageKey(user?.id);
+  const [state, setState] = useState(() => loadState(activeStorageKey, user?.virtualBalance));
+  const [loadedKey, setLoadedKey] = useState(activeStorageKey);
   const [settling, setSettling] = useState(false);
 
-  // Sync authoritative server virtual balance whenever user signs in or balance changes on backend
+  // Switch Arena state cleanly when signed-in account changes (preserves each user's bets & history without resetting)
   useEffect(() => {
-    if (user && typeof user.virtualBalance === 'number') {
+    if (activeStorageKey !== loadedKey) {
+      const next = loadState(activeStorageKey, user?.virtualBalance);
+      if (user && typeof user.virtualBalance === 'number') {
+        next.coins = Number(user.virtualBalance);
+      }
+      setState(next);
+      setLoadedKey(activeStorageKey);
+    }
+  }, [activeStorageKey, loadedKey, user]);
+
+  // Sync authoritative stored virtual balance whenever user signs in or balance changes
+  useEffect(() => {
+    if (user && typeof user.virtualBalance === 'number' && activeStorageKey === loadedKey) {
       setState((prev) =>
         prev.coins === user.virtualBalance
           ? prev
           : { ...prev, coins: Number(user.virtualBalance) }
       );
     }
-  }, [user]);
+  }, [user, activeStorageKey, loadedKey]);
 
   // Sync admin-configured stake preset button values from backend
   useEffect(() => {
@@ -126,11 +150,11 @@ export function ArenaProvider({ children }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(loadedKey, JSON.stringify(state));
     } catch {
       // ignore storage quota errors
     }
-  }, [state]);
+  }, [state, loadedKey]);
 
   const updateProfile = useCallback((updates) => {
     setState((prev) => ({
@@ -248,14 +272,35 @@ export function ArenaProvider({ children }) {
 
       setState((prev) => ({
         ...prev,
-        coins: prev.coins - numericStake,
+        coins: Number((prev.coins - numericStake).toFixed(2)),
         predictions: [prediction, ...prev.predictions],
         transactions: [tx, ...prev.transactions].slice(0, 100),
       }));
 
+      if (user) {
+        apiClient
+          .post('/wallet/sync-bet', {
+            betId: prediction.id,
+            fixtureId: String(fixture.id),
+            eventName: `${homeName} vs ${awayName}`,
+            marketName: 'PREDICTION',
+            selection: pick.toUpperCase(),
+            side: 'back',
+            odds: Number(safeMultiplier.toFixed(2)),
+            stake: numericStake,
+            liability: numericStake,
+            balanceDelta: -numericStake,
+            potentialProfit: Math.max(0, potentialPayout - numericStake),
+          })
+          .then((res) => {
+            if (res.data?.user) updateUserState(res.data.user);
+          })
+          .catch(() => {});
+      }
+
       return { ok: true, prediction };
     },
-    [state.coins, state.predictions]
+    [state.coins, state.predictions, user, updateUserState]
   );
 
   /**
@@ -277,10 +322,10 @@ export function ArenaProvider({ children }) {
       const statusType = fixture.status?.type;
       const now = new Date().toISOString();
 
-      // Handle canceled / postponed matches -> refund stake
-      if (statusType === 'canceled' || statusType === 'postponed') {
+      // Handle canceled / postponed / abandoned matches -> full stake refund
+      if (statusType === 'canceled' || statusType === 'postponed' || statusType === 'abandoned') {
         setState((prev) => {
-          const newCoins = prev.coins + target.stake;
+          const newCoins = Number((prev.coins + target.stake).toFixed(2));
           return {
             ...prev,
             coins: newCoins,
@@ -303,6 +348,33 @@ export function ArenaProvider({ children }) {
             ].slice(0, 100),
           };
         });
+        if (user) {
+          apiClient
+            .post('/wallet/sync-settlement', {
+              fixtureId: String(target.fixtureId),
+              eventName: `${target.homeTeam.name} vs ${target.awayTeam.name}`,
+              totalCredit: target.stake,
+              items: [
+                {
+                  betId: target.id,
+                  marketName: 'PREDICTION',
+                  selection: target.pick.toUpperCase(),
+                  side: 'back',
+                  odds: target.multiplier,
+                  stake: target.stake,
+                  liability: target.stake,
+                  outcome: 'void',
+                  returnAmount: target.stake,
+                  reason: `Match ${statusType} — stake refunded`,
+                  label: `Void Refund (${statusType}): ${target.homeTeam.name} vs ${target.awayTeam.name}`,
+                },
+              ],
+            })
+            .then((res) => {
+              if (res.data?.user) updateUserState(res.data.user);
+            })
+            .catch(() => {});
+        }
         return { settled: true, outcome: 'void', message: `Match ${statusType}. Stake refunded.` };
       }
 
@@ -344,7 +416,7 @@ export function ArenaProvider({ children }) {
       const outcomeStatus = winnerCorrect || exactScoreHit ? 'won' : 'lost';
 
       setState((prev) => {
-        const newCoins = prev.coins + payout;
+        const newCoins = Number((prev.coins + payout).toFixed(2));
         const nextStreak = outcomeStatus === 'won' ? prev.currentStreak + 1 : 0;
         const nextBest = Math.max(prev.bestStreak, nextStreak);
         const newTxs = [...prev.transactions];
@@ -384,6 +456,40 @@ export function ArenaProvider({ children }) {
         };
       });
 
+      if (user) {
+        apiClient
+          .post('/wallet/sync-settlement', {
+            fixtureId: String(target.fixtureId),
+            eventName: `${target.homeTeam.name} vs ${target.awayTeam.name}`,
+            totalCredit: payout,
+            items: [
+              {
+                betId: target.id,
+                marketName: 'PREDICTION',
+                selection: target.pick.toUpperCase(),
+                side: 'back',
+                odds: target.multiplier,
+                stake: target.stake,
+                liability: target.stake,
+                outcome: outcomeStatus,
+                returnAmount: payout,
+                reason:
+                  outcomeStatus === 'won'
+                    ? `Won (${actualHome ?? '?'}-${actualAway ?? '?'})`
+                    : `Lost (${actualHome ?? '?'}-${actualAway ?? '?'})`,
+                label:
+                  outcomeStatus === 'won'
+                    ? `Settled WIN: ${target.homeTeam.name} vs ${target.awayTeam.name}`
+                    : `Settled LOSS: ${target.homeTeam.name} vs ${target.awayTeam.name}`,
+              },
+            ],
+          })
+          .then((res) => {
+            if (res.data?.user) updateUserState(res.data.user);
+          })
+          .catch(() => {});
+      }
+
       return {
         settled: true,
         outcome: outcomeStatus,
@@ -395,7 +501,7 @@ export function ArenaProvider({ children }) {
             : `Settled: Final score ${actualHome ?? '?'}-${actualAway ?? '?'} (${actualWinner || 'N/A'}).`,
       };
     },
-    [state.predictions]
+    [state.predictions, user, updateUserState]
   );
 
   const settleAllPending = useCallback(async () => {
@@ -474,6 +580,49 @@ export function ArenaProvider({ children }) {
     });
     return { ok: true, amount: DAILY_BONUS_COINS };
   }, [canClaimDailyBonus]);
+
+  const addDemoBalance = useCallback(
+    (amount, label = 'Demo Balance Top-Up') => {
+      const numericAmount = Math.floor(Number(amount));
+      if (!Number.isFinite(numericAmount) || numericAmount < 1) {
+        return { ok: false, error: 'Enter a valid amount greater than 0.' };
+      }
+      if (numericAmount > 10000000) {
+        return { ok: false, error: 'Maximum single demo top-up is 1,00,00,000.' };
+      }
+      const now = new Date().toISOString();
+      setState((prev) => {
+        const nextCoins = Number((Number(prev.coins || 0) + numericAmount).toFixed(2));
+        return {
+          ...prev,
+          coins: nextCoins,
+          transactions: [
+            {
+              id: `tx-topup-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+              type: 'grant',
+              label,
+              amount: numericAmount,
+              balanceAfter: nextCoins,
+              createdAt: now,
+            },
+            ...prev.transactions,
+          ].slice(0, 120),
+        };
+      });
+
+      if (user) {
+        apiClient
+          .post('/wallet/demo-topup', { amount: numericAmount, remarks: label })
+          .then((res) => {
+            if (res.data?.user) updateUserState(res.data.user);
+          })
+          .catch(() => {});
+      }
+
+      return { ok: true, amount: numericAmount };
+    },
+    [user, updateUserState]
+  );
 
   const toggleFavorite = useCallback((bucket, item) => {
     if (!['teams', 'leagues', 'fixtures'].includes(bucket) || !item?.id) return;
@@ -743,6 +892,7 @@ export function ArenaProvider({ children }) {
       if (user) {
         apiClient
           .post('/wallet/sync-bet', {
+            betId: bet.id,
             fixtureId: String(fixtureId),
             eventName: matchTitle || 'Match',
             marketName: resolvedMarket,
@@ -875,93 +1025,104 @@ export function ArenaProvider({ children }) {
    * (regular time 90m+stoppage for Football, 48h postpone/walkover void, Draw No Bet void on Draw,
    * Goals Odd/Even 0-0=Even, Team A/B +1/+2/+3 Handicap, BTTS, U/O abandonment rules, 1st Period, HT/FT, Correct Score).
    */
-  const settleExchangeBetsForFixture = useCallback((fixture) => {
-    if (!fixture || !fixture.id) return { settled: 0 };
-    const statusInfo = classifyFixtureStatus(fixture);
-    if (!statusInfo.isSettleable) {
-      return { settled: 0 };
-    }
+  const settleExchangeBetsForFixture = useCallback(
+    (fixture) => {
+      if (!fixture || !fixture.id) return { settled: 0 };
+      const statusInfo = classifyFixtureStatus(fixture);
+      if (!statusInfo.isSettleable) {
+        return { settled: 0 };
+      }
 
-    const fxId = String(fixture.id);
-    const now = new Date().toISOString();
-    let settledCount = 0;
-
-    setState((prev) => {
-      const existing = prev.exchangeBets || [];
+      const fxId = String(fixture.id);
+      const existing = state.exchangeBets || [];
       const openForFx = existing.filter(
         (b) =>
           String(b.fixtureId) === fxId &&
           (b.status === 'matched' || b.status === 'pending' || b.status === 'unmatched')
       );
-      if (openForFx.length === 0) return prev;
+      if (openForFx.length === 0) {
+        return { settled: 0 };
+      }
 
-      let nextCoins = prev.coins;
-      const newTxs = [...prev.transactions];
+      const now = new Date().toISOString();
+      const homeName = getTeamDisplayName(fixture.home, '');
+      const awayName = getTeamDisplayName(fixture.away, '');
+      const eventTitle =
+        openForFx[0]?.matchTitle || (homeName && awayName ? `${homeName} v ${awayName}` : 'Match');
 
-      // Pre-compute market-level exposure held per book market so settlement returns (exposureHeld + netOutcome)
+      // Compute exact settlement outcomes & wallet credits synchronously so both local state and persistent user wallet stay 100% accurate
+      let totalWalletCredit = 0;
+      let settledCount = 0;
+      const syncItems = [];
+      const localTxToAdd = [];
       const bookMarketsSettled = new Map();
+      const settledMap = new Map();
 
-      const updatedBets = existing.map((b) => {
-        if (
-          String(b.fixtureId) !== fxId ||
-          !['matched', 'pending', 'unmatched'].includes(b.status)
-        ) {
-          return b;
-        }
-
+      for (const b of openForFx) {
         const evaluation = evaluateExchangeBetSettlement(b, fixture);
-        if (evaluation.outcome === 'pending') {
-          return b;
-        }
+        if (evaluation.outcome === 'pending') continue;
 
         const useBookExposure = !isFancyMarket(b.market);
+        const liabilityAmt = Number(b.liability || b.stake || 0);
 
         if (evaluation.outcome === 'void') {
           settledCount += 1;
+          let creditForThisItem = 0;
           if (useBookExposure) {
             if (!bookMarketsSettled.has(b.market)) {
               const mBets = openForFx.filter((x) => x.market === b.market);
               const rNames = [...new Set(mBets.flatMap((x) => x.marketRunners || [x.runner]).filter(Boolean))];
               const mBook = computeMarketBook(mBets, b.market, rNames);
               bookMarketsSettled.set(b.market, { exposureRefunded: true });
-              if (mBook.worstCaseExposure > 0) {
-                nextCoins = Number((nextCoins + mBook.worstCaseExposure).toFixed(2));
-                newTxs.unshift({
-                  id: `tx-exvoid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              creditForThisItem = Math.max(0, Number(mBook.worstCaseExposure.toFixed(2)));
+              if (creditForThisItem > 0) {
+                totalWalletCredit = Number((totalWalletCredit + creditForThisItem).toFixed(2));
+                localTxToAdd.push({
                   type: 'refund',
                   label: `Void Refund (${b.market}) — ${evaluation.reason}`,
-                  amount: mBook.worstCaseExposure,
-                  balanceAfter: nextCoins,
+                  amount: creditForThisItem,
                   fixtureId: fxId,
-                  createdAt: now,
                 });
               }
             }
           } else {
-            const refund = Number(b.liability || b.stake || 0);
-            nextCoins = Number((nextCoins + refund).toFixed(2));
-            newTxs.unshift({
-              id: `tx-exvoid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            creditForThisItem = Math.max(0, Number(liabilityAmt.toFixed(2)));
+            totalWalletCredit = Number((totalWalletCredit + creditForThisItem).toFixed(2));
+            localTxToAdd.push({
               type: 'refund',
               label: `Void Refund (${b.market}): ${b.runner} — ${evaluation.reason}`,
-              amount: refund,
-              balanceAfter: nextCoins,
+              amount: creditForThisItem,
               fixtureId: fxId,
-              createdAt: now,
             });
           }
-          return {
-            ...b,
+
+          syncItems.push({
+            betId: b.id,
+            marketName: b.market,
+            selection: b.runner,
+            side: b.side,
+            odds: b.odds,
+            stake: b.stake,
+            liability: liabilityAmt,
+            potentialProfit: b.potentialProfit || 0,
+            outcome: 'void',
+            returnAmount: creditForThisItem,
+            reason: evaluation.reason,
+            label: `Void Refund (${b.market}): ${b.runner} — ${evaluation.reason}`,
+            placedAt: b.placedAt,
+          });
+
+          settledMap.set(b.id, {
             status: 'void',
-            settledPayout: Number(b.liability || b.stake || 0),
+            settledPayout: creditForThisItem,
             settledReason: evaluation.reason,
             settledAt: now,
-          };
+          });
+          continue;
         }
 
         const isBack = b.side === 'back' || b.side === 'yes';
         const betWon = evaluation.outcome === 'won';
-        const liabilityAmt = Number(b.liability || b.stake || 0);
         const profitAmt = Number(
           b.potentialProfit !== undefined && b.potentialProfit !== null
             ? b.potentialProfit
@@ -969,16 +1130,16 @@ export function ArenaProvider({ children }) {
             ? Number((b.stake * Math.max(0.01, Number(b.odds) - 1)).toFixed(2))
             : b.stake
         );
-        const payout = betWon ? Number((liabilityAmt + profitAmt).toFixed(2)) : 0;
+        const singlePayout = betWon ? Number((liabilityAmt + profitAmt).toFixed(2)) : 0;
 
         settledCount += 1;
+        let creditForThisItem = 0;
 
         if (useBookExposure) {
           if (!bookMarketsSettled.has(b.market)) {
             const mBets = openForFx.filter((x) => x.market === b.market);
             const rNames = [...new Set(mBets.flatMap((x) => x.marketRunners || [x.runner]).filter(Boolean))];
             const mBook = computeMarketBook(mBets, b.market, rNames);
-            // Sum exact net P/L of all bets in this market against the settled outcome
             let marketNetPL = 0;
             for (const mb of mBets) {
               const ev = evaluateExchangeBetSettlement(mb, fixture);
@@ -987,54 +1148,101 @@ export function ArenaProvider({ children }) {
               const mbProf = Number(mb.potentialProfit || mb.stake || 0);
               marketNetPL += mbWon ? mbProf : -mbLiab;
             }
-            const totalReturn = Number((mBook.worstCaseExposure + marketNetPL).toFixed(2));
+            const totalReturn = Math.max(0, Number((mBook.worstCaseExposure + marketNetPL).toFixed(2)));
             bookMarketsSettled.set(b.market, { settled: true });
+            creditForThisItem = totalReturn;
             if (totalReturn > 0) {
-              nextCoins = Number((nextCoins + totalReturn).toFixed(2));
-              newTxs.unshift({
-                id: `tx-exwin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              totalWalletCredit = Number((totalWalletCredit + totalReturn).toFixed(2));
+              localTxToAdd.push({
                 type: marketNetPL >= 0 ? 'win' : 'refund',
                 label: `Settled ${b.market} (Net ${marketNetPL >= 0 ? '+' : ''}${marketNetPL.toFixed(2)})`,
                 amount: totalReturn,
-                balanceAfter: nextCoins,
                 fixtureId: fxId,
-                createdAt: now,
               });
             }
           }
-        } else if (payout > 0) {
-          nextCoins = Number((nextCoins + payout).toFixed(2));
-          newTxs.unshift({
-            id: `tx-exwin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        } else if (singlePayout > 0) {
+          creditForThisItem = singlePayout;
+          totalWalletCredit = Number((totalWalletCredit + singlePayout).toFixed(2));
+          localTxToAdd.push({
             type: 'win',
             label: `Settled WIN (${b.market}): ${b.runner}`,
-            amount: payout,
-            balanceAfter: nextCoins,
+            amount: singlePayout,
             fixtureId: fxId,
-            createdAt: now,
           });
         }
 
-        return {
-          ...b,
+        syncItems.push({
+          betId: b.id,
+          marketName: b.market,
+          selection: b.runner,
+          side: b.side,
+          odds: b.odds,
+          stake: b.stake,
+          liability: liabilityAmt,
+          potentialProfit: profitAmt,
+          outcome: betWon ? 'won' : 'lost',
+          returnAmount: creditForThisItem,
+          reason: evaluation.reason,
+          label: betWon
+            ? `Settled WIN (${b.market}): ${b.runner}`
+            : `Settled LOSS (${b.market}): ${b.runner}`,
+          placedAt: b.placedAt,
+        });
+
+        settledMap.set(b.id, {
           status: betWon ? 'won' : 'lost',
-          settledPayout: payout,
+          settledPayout: creditForThisItem || singlePayout,
           settledReason: evaluation.reason,
           settledAt: now,
+        });
+      }
+
+      if (settledCount === 0) return { settled: 0 };
+
+      setState((prev) => {
+        let runningCoins = Number(prev.coins || 0);
+        const newTxs = [...prev.transactions];
+        for (const item of localTxToAdd) {
+          runningCoins = Number((runningCoins + item.amount).toFixed(2));
+          newTxs.unshift({
+            id: `tx-exstl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            type: item.type,
+            label: item.label,
+            amount: item.amount,
+            balanceAfter: runningCoins,
+            fixtureId: item.fixtureId,
+            createdAt: now,
+          });
+        }
+        return {
+          ...prev,
+          coins: Number((Number(prev.coins || 0) + totalWalletCredit).toFixed(2)),
+          exchangeBets: (prev.exchangeBets || []).map((b) =>
+            settledMap.has(b.id) ? { ...b, ...settledMap.get(b.id) } : b
+          ),
+          transactions: newTxs.slice(0, 120),
         };
       });
 
-      if (settledCount === 0) return prev;
-      return {
-        ...prev,
-        coins: nextCoins,
-        exchangeBets: updatedBets,
-        transactions: newTxs.slice(0, 120),
-      };
-    });
+      if (user) {
+        apiClient
+          .post('/wallet/sync-settlement', {
+            fixtureId: fxId,
+            eventName: eventTitle,
+            totalCredit: totalWalletCredit,
+            items: syncItems,
+          })
+          .then((res) => {
+            if (res.data?.user) updateUserState(res.data.user);
+          })
+          .catch(() => {});
+      }
 
-    return { settled: settledCount };
-  }, []);
+      return { settled: settledCount, totalWalletCredit };
+    },
+    [state.exchangeBets, user, updateUserState]
+  );
 
   const settleAllExchangeBets = useCallback(async () => {
     const openBets = (state.exchangeBets || []).filter(
@@ -1106,6 +1314,7 @@ export function ArenaProvider({ children }) {
       settleSinglePrediction,
       settleAllPending,
       claimDailyBonus,
+      addDemoBalance,
       toggleFavorite,
       isFavorite,
       resetDemoAccount,
@@ -1130,6 +1339,7 @@ export function ArenaProvider({ children }) {
       settleSinglePrediction,
       settleAllPending,
       claimDailyBonus,
+      addDemoBalance,
       toggleFavorite,
       isFavorite,
       resetDemoAccount,

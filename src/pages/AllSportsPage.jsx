@@ -59,10 +59,65 @@ export default function AllSportsPage() {
   }, [activeTab, raceSport, raceDate]);
 
   return (
-    <div className="d-flex flex-column gap-4">
+    <div className="all-sports-light d-flex flex-column gap-4" style={{ background: "#f8fafc", color: "#172033", padding: 20, borderRadius: 12, minHeight: "100%", colorScheme: "light" }}>
+      <style>{`
+.all-sports-light {
+  color-scheme: light;
+  background: #f8fafc;
+  color: #172033;
+  padding: 20px;
+  border-radius: 12px;
+  min-height: 100%;
+}
+.all-sports-light .sz-card,
+.all-sports-light .sz-table-wrap,
+.all-sports-light .sz-segment-bar {
+  background: #fff !important;
+  color: #172033 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px #0f172a08;
+}
+.all-sports-light .sz-card { padding: 16px; }
+.all-sports-light .sz-card-interactive:hover {
+  border-color: #2563eb !important;
+  background: #f8faff !important;
+  box-shadow: 0 4px 16px #2563eb14;
+}
+.all-sports-light .sz-muted { color: #64748b !important; }
+.all-sports-light .text-dark { color: #172033 !important; }
+.all-sports-light .sz-text-orange { color: #2563eb !important; }
+.all-sports-light .sz-text-green { color: #15803d !important; }
+.all-sports-light .sz-segment-bar { padding: 4px; display: flex; flex-wrap: wrap; gap: 4px; }
+.all-sports-light .sz-segment-btn {
+  background: transparent !important;
+  color: #475569 !important;
+  border: 0 !important;
+  border-radius: 8px;
+  padding: 9px 12px;
+  box-shadow: none;
+}
+.all-sports-light .sz-segment-btn:hover { background: #eff6ff !important; color: #2563eb !important; }
+.all-sports-light .sz-segment-btn.active { background: #2563eb !important; color: #fff !important; }
+.all-sports-light .sz-input { background: #fff !important; color: #172033 !important; border: 1px solid #cbd5e1 !important; border-radius: 8px; padding: 9px 12px; }
+.all-sports-light .sz-table-wrap { overflow-x: auto; }
+.all-sports-light .sz-table { width: 100%; color: #334155 !important; background: #fff !important; border-collapse: collapse; }
+.all-sports-light .sz-table th { background: #f1f5f9 !important; color: #475569 !important; }
+.all-sports-light .sz-table td, .all-sports-light .sz-table th { padding: 12px 16px; border-color: #e2e8f0 !important; border-bottom: 1px solid #e2e8f0; }
+.all-sports-light .sz-table tbody tr { background: #fff !important; }
+.all-sports-light .sz-table tbody tr:hover, .all-sports-light .sz-table tbody tr:hover td { background: #f8fafc !important; }
+.all-sports-light .sz-table td { background: transparent !important; }
+.all-sports-light .sz-skeleton, .all-sports-light .placeholder { background: #e2e8f0 !important; }
+@media (max-width: 576px) {
+  .all-sports-light { padding: 12px; }
+  .all-sports-light .sz-card { padding: 12px; }
+  .all-sports-light .sz-segment-btn { padding: 8px; font-size: 12px; }
+}
+
+      `}</style>
       <div className="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3">
         <div>
-          <h1 className="sz-display display-6 fw-bold text-white mb-1">All Sports &amp; Coverage</h1>
+          <h1 className="sz-display display-6 fw-bold text-dark mb-1">All Sports &amp; Coverage</h1>
           <div className="small sz-muted">
             Full SportsAPI v2 catalog · 25 sports, historical coverage, race sports, and bulk exports
           </div>
@@ -72,6 +127,7 @@ export default function AllSportsPage() {
           <button
             type="button"
             className={`sz-segment-btn ${activeTab === 'sports' ? 'active' : ''}`}
+            style={{ background: activeTab === "sports" ? "#2563eb" : "#ffffff", color: activeTab === "sports" ? "#ffffff" : "#475569", borderRadius: 8, padding: "9px 12px", border: 0 }}
             onClick={() => setActiveTab('sports')}
           >
             <FiGrid className="me-1" size={14} /> Sports ({sports.length || 25})
@@ -79,6 +135,7 @@ export default function AllSportsPage() {
           <button
             type="button"
             className={`sz-segment-btn ${activeTab === 'coverage' ? 'active' : ''}`}
+            style={{ background: activeTab === "coverage" ? "#2563eb" : "#ffffff", color: activeTab === "coverage" ? "#ffffff" : "#475569", borderRadius: 8, padding: "9px 12px", border: 0 }}
             onClick={() => setActiveTab('coverage')}
           >
             <FiDatabase className="me-1" size={14} /> Coverage
@@ -86,6 +143,7 @@ export default function AllSportsPage() {
           <button
             type="button"
             className={`sz-segment-btn ${activeTab === 'races' ? 'active' : ''}`}
+            style={{ background: activeTab === "races" ? "#2563eb" : "#ffffff", color: activeTab === "races" ? "#ffffff" : "#475569", borderRadius: 8, padding: "9px 12px", border: 0 }}
             onClick={() => setActiveTab('races')}
           >
             <FiFlag className="me-1" size={14} /> Race Sports
@@ -93,6 +151,7 @@ export default function AllSportsPage() {
           <button
             type="button"
             className={`sz-segment-btn ${activeTab === 'exports' ? 'active' : ''}`}
+            style={{ background: activeTab === "exports" ? "#2563eb" : "#ffffff", color: activeTab === "exports" ? "#ffffff" : "#475569", borderRadius: 8, padding: "9px 12px", border: 0 }}
             onClick={() => setActiveTab('exports')}
           >
             <FiDownload className="me-1" size={14} /> Bulk Exports
@@ -115,7 +174,7 @@ export default function AllSportsPage() {
                 >
                   <div className="d-flex align-items-start justify-content-between gap-2 mb-3">
                     <div>
-                      <div className="fw-bold text-white fs-6">{sp.name}</div>
+                      <div className="fw-bold text-dark fs-6">{sp.name}</div>
                       <div className="small sz-muted">
                         {sp.kind === 'races' ? 'Race Series' : 'Head-to-Head Fixtures'}
                       </div>
@@ -155,9 +214,9 @@ export default function AllSportsPage() {
                   { label: 'Referees', value: coverage.totals.referees },
                 ].map((stat) => (
                   <div className="col-6 col-md-3" key={stat.label}>
-                    <div className="sz-card">
+                    <div className="sz-card" style={{ background: "#ffffff", color: "#172033", border: "1px solid #e2e8f0", borderRadius: 12, padding: 16 }}>
                       <div className="small sz-muted mb-1">{stat.label}</div>
-                      <div className="sz-mono fw-bold fs-4 text-white">
+                      <div className="sz-mono fw-bold fs-4 text-dark">
                         {formatNumber(stat.value)}
                       </div>
                     </div>
@@ -182,13 +241,13 @@ export default function AllSportsPage() {
                     {coverage.bySport.map((row) => (
                       <tr key={row.sport}>
                         <td>
-                          <Link to={`/sport/${row.sport}`} className="text-white fw-semibold">
+                          <Link to={`/sport/${row.sport}`} className="text-dark fw-semibold">
                             {row.sport}
                           </Link>
                         </td>
                         <td>{row.kind || 'fixtures'}</td>
                         <td className="num">{formatNumber(row.categories)}</td>
-                        <td className="num text-white fw-semibold">{formatNumber(row.leagues)}</td>
+                        <td className="num text-dark fw-semibold">{formatNumber(row.leagues)}</td>
                         <td className="sz-mono small">{row.historyFrom || '—'}</td>
                       </tr>
                     ))}
@@ -209,6 +268,7 @@ export default function AllSportsPage() {
               <button
                 type="button"
                 className={`sz-segment-btn ${raceSport === 'motorsport' ? 'active' : ''}`}
+            style={{ background: raceSport === "motorsport" ? "#2563eb" : "#ffffff", color: raceSport === "motorsport" ? "#ffffff" : "#475569", borderRadius: 8, padding: "9px 12px", border: 0 }}
                 onClick={() => setRaceSport('motorsport')}
               >
                 Motorsport
@@ -216,6 +276,7 @@ export default function AllSportsPage() {
               <button
                 type="button"
                 className={`sz-segment-btn ${raceSport === 'cycling' ? 'active' : ''}`}
+            style={{ background: raceSport === "cycling" ? "#2563eb" : "#ffffff", color: raceSport === "cycling" ? "#ffffff" : "#475569", borderRadius: 8, padding: "9px 12px", border: 0 }}
                 onClick={() => setRaceSport('cycling')}
               >
                 Cycling
@@ -248,9 +309,9 @@ export default function AllSportsPage() {
                       <div className="small sz-muted mb-1">
                         {race.series?.name || race.sport} · {race.country?.name || 'International'}
                       </div>
-                      <div className="fw-bold text-white fs-5 mb-2">{race.name}</div>
+                      <div className="fw-bold text-dark fs-5 mb-2">{race.name}</div>
                       <div className="small sz-mono sz-muted">
-                        {race.startDate || raceDate} · Status: <span className="text-white">{race.status?.description || race.status?.type || 'Scheduled'}</span>
+                        {race.startDate || raceDate} · Status: <span className="text-dark">{race.status?.description || race.status?.type || 'Scheduled'}</span>
                       </div>
                     </Link>
                   </div>
@@ -282,7 +343,7 @@ export default function AllSportsPage() {
               <tbody>
                 {exportsList.map((ex) => (
                   <tr key={ex.id}>
-                    <td className="sz-mono text-white">{ex.id}</td>
+                    <td className="sz-mono text-dark">{ex.id}</td>
                     <td>{ex.status || 'Ready'}</td>
                     <td className="sz-mono small">{formatDateTimeShort(ex.createdAt)}</td>
                   </tr>

@@ -18,7 +18,7 @@ export const GAME_CATEGORIES = [
 
 export const CASINO_GAMES = [
   // Row 1 (from reference screenshot 2)
-  { id: 'goal-2', title: 'GOAL 2', posterTitle: 'GOAL 2', category: 'sports', engine: 'football', theme: 'football-gold' },
+  { id: 'Wingo', title: 'Wingo', posterTitle: 'Wingo', category: 'sports', engine: 'football', theme: 'Wingo-gold' },
   { id: 'matka', title: 'MATKA', posterTitle: 'MATKA MARKET', subtitle: 'OPEN TO CLOSE', category: 'matka', engine: 'matka', theme: 'matka-dark' },
   { id: 'dolidana', title: 'DOLIDANA', posterTitle: 'DOLI DANA', subtitle: 'LIVE', category: 'roulette', engine: 'dice', theme: 'dice-emerald' },
   { id: 'mogambo', title: 'MOGAMBO', posterTitle: 'MOGAMBO', category: 'bollywood', engine: 'card-duel', theme: 'bollywood-amber' },

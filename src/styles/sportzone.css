@@ -31,14 +31,12 @@
 *::after {
   box-sizing: border-box;
 }
-
 html,
 body {
   height: auto;
   min-height: 100%;
   margin: 0;
   padding: 0;
-  background-color: var(--sz-bg);
   color: var(--sz-text);
   font-family: var(--sz-font-body);
   font-size: 15px;
@@ -105,7 +103,6 @@ select:focus-visible {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: var(--sz-bg);
 }
 
 /* Top Navigation Bar — Strict 3-Zone Contract */
@@ -114,7 +111,8 @@ select:focus-visible {
   top: 0;
   z-index: 1030;
   height: var(--sz-topbar-h);
-  background-color: rgba(8, 9, 12, 0.94);
+  /* 
+  ); */
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--sz-border);
   display: flex;
@@ -4929,3 +4927,220 @@ select:focus-visible {
     font-size: 12px;
   }
 }
+
+/* ============================================================================
+   DEMO ACCOUNT ADD BALANCE MODAL
+   ============================================================================ */
+.ex-demo-add-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: #15803d;
+}
+
+.ex-demo-add-item:hover {
+  background-color: #f0fdf4;
+  color: #166534;
+}
+
+.ex-topup-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.62);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2200;
+}
+
+.ex-topup-modal {
+  width: 100%;
+  max-width: 410px;
+  background-color: #ffffff;
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+  border: 1px solid #cbd5e1;
+}
+
+.ex-topup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #12618c;
+  color: #ffffff;
+  padding: 11px 16px;
+}
+
+.ex-topup-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.ex-topup-close {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.9;
+}
+
+.ex-topup-close:hover {
+  opacity: 1;
+}
+
+.ex-topup-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ex-topup-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.ex-topup-stat {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ex-topup-stat-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.ex-topup-stat-val {
+  font-size: 18px;
+  font-weight: 700;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.ex-topup-stat-exp {
+  color: #dc2626;
+}
+
+.ex-topup-alert {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ex-topup-alert-ok {
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+}
+
+.ex-topup-alert-err {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.ex-topup-sec-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin-bottom: 0;
+}
+
+.ex-topup-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ex-topup-preset-btn {
+  height: 36px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.ex-topup-preset-btn:hover {
+  background-color: #12618c;
+  border-color: #12618c;
+  color: #ffffff;
+}
+
+.ex-topup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 4px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.ex-topup-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ex-topup-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0f172a;
+  outline: none;
+}
+
+.ex-topup-input:focus {
+  border-color: #12618c;
+  box-shadow: 0 0 0 2px rgba(18, 97, 140, 0.16);
+}
+
+.ex-topup-submit {
+  height: 38px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 4px;
+  background-color: #15803d;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.ex-topup-submit:hover {
+  background-color: #166534;
+}
+

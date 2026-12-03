@@ -2,15 +2,13 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   FiChevronDown,
-  FiChevronRight,
   FiMenu,
   FiSearch,
-  FiShield,
   FiX,
   FiZoomIn,
 } from 'react-icons/fi';
 import { useArena } from '../context/ArenaContext';
-import { useAuth } from '../context/AuthContext';
+import { useUser } from '../context/UserContext';
 import { getLiveScores } from '../services/sportsApi';
 import { CASINO_GAMES } from '../data/casinoGamesCatalog';
 import { getTeamDisplayName } from '../utils/formatters';
@@ -36,12 +34,10 @@ const QUICK_SPORTS = [
 
 export default function TopHeader({ onToggleMobileSidebar }) {
   const { state } = useArena();
-  const { user, isAuthenticated, isAdmin, settings, logout, exitDemoSession } = useAuth();
+  const { user, userData, logoutUser } = useUser();
   const navigate = useNavigate();
 
-  const displayedBalance = isAuthenticated
-    ? Number(user?.virtualBalance ?? 0)
-    : Number(state.coins ?? 0);
+  const displayedBalance = Number(userData?.Virtual_Wallet);
 
   const [demoOpen, setDemoOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -249,7 +245,7 @@ export default function TopHeader({ onToggleMobileSidebar }) {
           <div className="ex-header-bal-demo">
             <div className="ex-balance-line ex-bal-line-top">
               <span className="ex-balance-label">Balance:</span>
-              <strong className="ex-balance-value">{Math.round(displayedBalance)}</strong>
+              <strong className="ex-balance-value">{userData?.Virtual_Wallet != null && Number.isFinite(displayedBalance) ? Math.round(displayedBalance) : "—"}</strong>
             </div>
 
             <div className="ex-bal-line-bottom">
@@ -269,7 +265,7 @@ export default function TopHeader({ onToggleMobileSidebar }) {
                   aria-expanded={demoOpen}
                   aria-haspopup="menu"
                 >
-                  <span>{isAuthenticated ? user?.username : 'Demo'}</span>
+                  <span>{userData?.loginid || user?.loginId || user?.name || 'User'}</span>
                   <FiChevronDown
                     size={15}
                     strokeWidth={2.5}
@@ -339,34 +335,20 @@ export default function TopHeader({ onToggleMobileSidebar }) {
                       Change Password
                     </Link>
 
-                    {/* Admin Panel Button immediately above SignOut (hidden for signed-in normal users) */}
-                    {(isAdmin || !isAuthenticated) && (
-                      <Link
-                        to="/admin/dashboard"
-                        className="ex-demo-admin-cta"
-                        role="menuitem"
-                        onClick={() => setDemoOpen(false)}
-                      >
-                        <span className="ex-demo-admin-cta-left">
-                          <FiShield size={15} />
-                          <span>Admin Panel</span>
-                        </span>
-                        <FiChevronRight size={15} />
-                      </Link>
-                    )}
-
+                    <Link to="/superadmin/login" className="ex-demo-admin-cta" role="menuitem" onClick={() => setDemoOpen(false)}>
+                      Super Admin Login
+                    </Link>
+                    <Link to="/admin/login" className="ex-demo-admin-cta is-secondary" role="menuitem" onClick={() => setDemoOpen(false)}>
+                      Admin Login
+                    </Link>
                     <div className="ex-demo-menu-sep" />
                     <button
                       type="button"
                       className="ex-demo-menu-item ex-demo-menu-btn"
                       role="menuitem"
-                      onClick={async () => {
+                      onClick={() => {
                         setDemoOpen(false);
-                        if (isAuthenticated) {
-                          await logout();
-                        } else {
-                          exitDemoSession();
-                        }
+                        logoutUser();
                         navigate('/login', { replace: true });
                       }}
                     >
@@ -466,12 +448,11 @@ export default function TopHeader({ onToggleMobileSidebar }) {
         ) : (
           <div className="ex-mob-marquee-box">
             <span className="ex-mob-marquee-text">
-              {settings?.announcementText || 'Newly Launched Matka Market In Our Exchange'}
+              {'Newly Launched Matka Market In Our Exchange'}
             </span>
           </div>
         )}
       </div>
-
       {/* Real Exchange & Casino Market Rules Modal */}
       <ExchangeRulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
     </>

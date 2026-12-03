@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FiDownload, FiRefreshCw, FiSearch } from 'react-icons/fi';
+import { FiDownload, FiSearch } from 'react-icons/fi';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import { formatDateTimeShort } from '../../utils/formatters';
 import { downloadCsv } from '../../utils/csvExport';
@@ -15,10 +15,20 @@ function fmt(n) {
 export function AdminAccountStatementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [users, setUsers] = useState([]);
-  const [userId, setUserId] = useState(searchParams.get('userId') || 'all');
-  const [search, setSearch] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+
+  const initialUserId = searchParams.get('userId') || 'all';
+  const [draftUserId, setDraftUserId] = useState(initialUserId);
+  const [draftDateFrom, setDraftDateFrom] = useState('');
+  const [draftDateTo, setDraftDateTo] = useState('');
+  const [draftSearch, setDraftSearch] = useState('');
+
+  const [applied, setApplied] = useState({
+    userId: initialUserId,
+    dateFrom: '',
+    dateTo: '',
+    search: '',
+  });
+
   const [page, setPage] = useState(1);
   const [items, setItems] = useState([]);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -41,7 +51,14 @@ export function AdminAccountStatementPage() {
     setError('');
     try {
       const { data } = await apiClient.get('/admin/account-statement', {
-        params: { userId, search, dateFrom, dateTo, page, limit: 20 },
+        params: {
+          userId: applied.userId,
+          search: applied.search,
+          dateFrom: applied.dateFrom,
+          dateTo: applied.dateTo,
+          page,
+          limit: 20,
+        },
       });
       if (data?.ok) {
         setItems(data.items || []);
@@ -54,21 +71,39 @@ export function AdminAccountStatementPage() {
     } finally {
       setLoading(false);
     }
-  }, [userId, search, dateFrom, dateTo, page]);
+  }, [applied, page]);
 
   useEffect(() => {
     loadStatement();
   }, [loadStatement]);
 
-  function handleUserChange(val) {
-    setUserId(val);
+  function handleApply(e) {
+    if (e) e.preventDefault();
     setPage(1);
-    if (val === 'all') {
-      searchParams.delete('userId');
-    } else {
-      searchParams.set('userId', val);
+    setApplied({
+      userId: draftUserId,
+      dateFrom: draftDateFrom,
+      dateTo: draftDateTo,
+      search: draftSearch,
+    });
+    const nextParams = new URLSearchParams(searchParams);
+    if (draftUserId === 'all') nextParams.delete('userId');
+    else nextParams.set('userId', draftUserId);
+    setSearchParams(nextParams, { replace: true });
+  }
+
+  function handleClear() {
+    setDraftUserId('all');
+    setDraftDateFrom('');
+    setDraftDateTo('');
+    setDraftSearch('');
+    setPage(1);
+    setApplied({ userId: 'all', dateFrom: '', dateTo: '', search: '' });
+    if (searchParams.has('userId')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('userId');
+      setSearchParams(nextParams, { replace: true });
     }
-    setSearchParams(searchParams, { replace: true });
   }
 
   function handleExport() {
@@ -95,81 +130,80 @@ export function AdminAccountStatementPage() {
         <div>
           <h1 className="sz-adm-page-title">Account Statement</h1>
           <p className="sz-adm-page-sub">
-            Inspect virtual wallet opening, credit, debit, and closing balances per user ({total} entries).
+            Opening, credit, debit, and closing virtual balances ({total} records)
           </p>
         </div>
-        <div className="d-flex gap-2">
-          <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" onClick={loadStatement}>
-            <FiRefreshCw size={14} />
-            <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm"
-            disabled={items.length === 0}
-            onClick={handleExport}
-          >
-            <FiDownload size={14} />
-            <span>Export CSV</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm"
+          disabled={items.length === 0}
+          onClick={handleExport}
+        >
+          <FiDownload size={14} />
+          <span>Export CSV</span>
+        </button>
       </div>
 
       {error && <div className="alert alert-danger py-2 px-3 small mb-3">{error}</div>}
 
-      <div className="sz-adm-panel mb-3">
-        <div className="sz-adm-toolbar">
+      <form className="sz-adm-filter-bar" onSubmit={handleApply}>
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor="stmt-account">Account:</label>
           <select
-            className="form-select form-select-sm sz-adm-select"
-            style={{ minWidth: 210 }}
-            value={userId}
-            onChange={(e) => handleUserChange(e.target.value)}
+            id="stmt-account"
+            className="sz-adm-filter-select"
+            value={draftUserId}
+            onChange={(e) => setDraftUserId(e.target.value)}
           >
-            <option value="all">All Registered Users</option>
+            <option value="all">All</option>
             {users.map((u) => (
               <option key={u.id} value={u.id}>
-                {u.username} — {u.fullName} ({u.id})
+                {u.username} ({u.role === 'admin' ? 'Admin' : 'User'})
               </option>
             ))}
           </select>
-
-          <div className="sz-adm-search-box">
-            <FiSearch size={14} className="text-secondary" />
-            <input
-              type="text"
-              placeholder="Search ID, user, type, remarks..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-
-          <div className="d-flex gap-2 flex-wrap">
-            <input
-              type="date"
-              className="form-control form-control-sm sz-adm-input"
-              style={{ width: 140 }}
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setPage(1);
-              }}
-            />
-            <input
-              type="date"
-              className="form-control form-control-sm sz-adm-input"
-              style={{ width: 140 }}
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
         </div>
-      </div>
+
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor="stmt-from">From:</label>
+          <input
+            id="stmt-from"
+            type="date"
+            className="sz-adm-filter-date"
+            value={draftDateFrom}
+            onChange={(e) => setDraftDateFrom(e.target.value)}
+          />
+        </div>
+
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor="stmt-to">To:</label>
+          <input
+            id="stmt-to"
+            type="date"
+            className="sz-adm-filter-date"
+            value={draftDateTo}
+            onChange={(e) => setDraftDateTo(e.target.value)}
+          />
+        </div>
+
+        <button type="submit" className="sz-adm-filter-apply">Apply</button>
+        <button type="button" className="sz-adm-filter-clear" onClick={handleClear}>Clear</button>
+
+        <div className="sz-adm-filter-search">
+          <FiSearch size={15} />
+          <input
+            type="text"
+            placeholder="Search records..."
+            value={draftSearch}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraftSearch(val);
+              setPage(1);
+              setApplied((prev) => ({ ...prev, search: val }));
+            }}
+          />
+        </div>
+      </form>
 
       {selectedUser && (
         <div className="sz-adm-panel mb-3 p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -257,10 +291,19 @@ export function AdminTransferHistoryPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [initiatedBy, setInitiatedBy] = useState('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+
+  const [draftType, setDraftType] = useState('all');
+  const [draftDateFrom, setDraftDateFrom] = useState('');
+  const [draftDateTo, setDraftDateTo] = useState('');
+  const [draftSearch, setDraftSearch] = useState('');
+
+  const [applied, setApplied] = useState({
+    initiatedBy: 'all',
+    dateFrom: '',
+    dateTo: '',
+    search: '',
+  });
+
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -270,7 +313,14 @@ export function AdminTransferHistoryPage() {
     setError('');
     try {
       const { data } = await apiClient.get('/admin/transfers', {
-        params: { search, initiatedBy, dateFrom, dateTo, page, limit: 15 },
+        params: {
+          search: applied.search,
+          initiatedBy: applied.initiatedBy,
+          dateFrom: applied.dateFrom,
+          dateTo: applied.dateTo,
+          page,
+          limit: 15,
+        },
       });
       if (data?.ok) {
         setItems(data.items || []);
@@ -282,11 +332,31 @@ export function AdminTransferHistoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, initiatedBy, dateFrom, dateTo, page]);
+  }, [applied, page]);
 
   useEffect(() => {
     loadTransfers();
   }, [loadTransfers]);
+
+  function handleApply(e) {
+    if (e) e.preventDefault();
+    setPage(1);
+    setApplied({
+      initiatedBy: draftType,
+      dateFrom: draftDateFrom,
+      dateTo: draftDateTo,
+      search: draftSearch,
+    });
+  }
+
+  function handleClear() {
+    setDraftType('all');
+    setDraftDateFrom('');
+    setDraftDateTo('');
+    setDraftSearch('');
+    setPage(1);
+    setApplied({ initiatedBy: 'all', dateFrom: '', dateTo: '', search: '' });
+  }
 
   function handleExport() {
     downloadCsv(
@@ -314,55 +384,77 @@ export function AdminTransferHistoryPage() {
         <div>
           <h1 className="sz-adm-page-title">Transfer History</h1>
           <p className="sz-adm-page-sub">
-            Auditable record of all user-to-user and admin-initiated virtual credit transfers ({total} records).
+            Auditable record of virtual credit transfers ({total} records)
           </p>
         </div>
-        <div className="d-flex gap-2">
-          <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" onClick={loadTransfers}>
-            <FiRefreshCw size={14} />
-            <span>Refresh</span>
-          </button>
-          <button type="button" className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm" disabled={items.length === 0} onClick={handleExport}>
-            <FiDownload size={14} />
-            <span>Export CSV</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm"
+          disabled={items.length === 0}
+          onClick={handleExport}
+        >
+          <FiDownload size={14} />
+          <span>Export CSV</span>
+        </button>
       </div>
 
       {error && <div className="alert alert-danger py-2 px-3 small mb-3">{error}</div>}
 
-      <div className="sz-adm-panel mb-3">
-        <div className="sz-adm-toolbar">
-          <div className="sz-adm-search-box">
-            <FiSearch size={14} className="text-secondary" />
-            <input
-              type="text"
-              placeholder="Search transfer ID, sender, receiver, remark..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            <select
-              className="form-select form-select-sm sz-adm-select"
-              value={initiatedBy}
-              onChange={(e) => {
-                setInitiatedBy(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="all">All Initiators</option>
-              <option value="user">User Transfers</option>
-              <option value="admin">Admin Transfers</option>
-            </select>
-            <input type="date" className="form-control form-control-sm sz-adm-input" style={{ width: 140 }} value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} />
-            <input type="date" className="form-control form-control-sm sz-adm-input" style={{ width: 140 }} value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} />
-          </div>
+      <form className="sz-adm-filter-bar" onSubmit={handleApply}>
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor="tr-type">Type:</label>
+          <select
+            id="tr-type"
+            className="sz-adm-filter-select"
+            value={draftType}
+            onChange={(e) => setDraftType(e.target.value)}
+          >
+            <option value="all">All</option>
+            <option value="user">User Transfers</option>
+            <option value="admin">Admin Transfers</option>
+          </select>
         </div>
-      </div>
+
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor="tr-from">From:</label>
+          <input
+            id="tr-from"
+            type="date"
+            className="sz-adm-filter-date"
+            value={draftDateFrom}
+            onChange={(e) => setDraftDateFrom(e.target.value)}
+          />
+        </div>
+
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor="tr-to">To:</label>
+          <input
+            id="tr-to"
+            type="date"
+            className="sz-adm-filter-date"
+            value={draftDateTo}
+            onChange={(e) => setDraftDateTo(e.target.value)}
+          />
+        </div>
+
+        <button type="submit" className="sz-adm-filter-apply">Apply</button>
+        <button type="button" className="sz-adm-filter-clear" onClick={handleClear}>Clear</button>
+
+        <div className="sz-adm-filter-search">
+          <FiSearch size={15} />
+          <input
+            type="text"
+            placeholder="Search records..."
+            value={draftSearch}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraftSearch(val);
+              setPage(1);
+              setApplied((prev) => ({ ...prev, search: val }));
+            }}
+          />
+        </div>
+      </form>
 
       <div className="sz-adm-panel">
         <div className="table-responsive">
@@ -418,35 +510,74 @@ export function AdminTransferHistoryPage() {
 }
 
 /* ============================================================================
-   3. ADMIN TRANSACTION HISTORY (/admin/transactions)
+   3. SEPARATED REPORTS ENGINE
+      - Super Admin -> Admin Credit Report (superadmin_to_admin)
+      - Admin -> User Credit Transfer Report (admin_to_user)
+      - User Activity & Wallet Report (user_activity)
    ============================================================================ */
-export function AdminTransactionsPage() {
-  const [searchParams] = useSearchParams();
+function AdminSeparatedReportPage({
+  category,
+  title,
+  subtitle,
+  csvName,
+  typeLabel,
+  typeOptions,
+  emptyLabel,
+}) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlUserId = searchParams.get('userId') || 'all';
+
   const [items, setItems] = useState([]);
-  const [users, setUsers] = useState([]);
-  const [userId, setUserId] = useState(searchParams.get('userId') || 'all');
-  const [type, setType] = useState('all');
-  const [search, setSearch] = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const [draftType, setDraftType] = useState('all');
+  const [draftDateFrom, setDraftDateFrom] = useState('');
+  const [draftDateTo, setDraftDateTo] = useState('');
+  const [draftSearch, setDraftSearch] = useState('');
+
+  const [applied, setApplied] = useState({
+    userId: urlUserId,
+    type: 'all',
+    dateFrom: '',
+    dateTo: '',
+    search: '',
+  });
+
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Keep in sync when switching between the 3 report routes
   useEffect(() => {
-    apiClient.get('/admin/users', { params: { limit: 100 } }).then((res) => {
-      if (res.data?.ok) setUsers(res.data.items || []);
-    }).catch(() => {});
-  }, []);
+    setDraftType('all');
+    setDraftDateFrom('');
+    setDraftDateTo('');
+    setDraftSearch('');
+    setPage(1);
+    setApplied({
+      userId: urlUserId,
+      type: 'all',
+      dateFrom: '',
+      dateTo: '',
+      search: '',
+    });
+  }, [category, urlUserId]);
 
-  const loadTransactions = useCallback(async () => {
+  const loadReport = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const { data } = await apiClient.get('/admin/transactions', {
-        params: { userId, type, search, dateFrom, dateTo, page, limit: 15 },
+        params: {
+          category,
+          userId: applied.userId,
+          type: applied.type,
+          search: applied.search,
+          dateFrom: applied.dateFrom,
+          dateTo: applied.dateTo,
+          page,
+          limit: 20,
+        },
       });
       if (data?.ok) {
         setItems(data.items || []);
@@ -454,30 +585,62 @@ export function AdminTransactionsPage() {
         setTotalPages(data.totalPages || 1);
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load transactions.'));
+      setError(getApiErrorMessage(err, 'Failed to load report.'));
     } finally {
       setLoading(false);
     }
-  }, [userId, type, search, dateFrom, dateTo, page]);
+  }, [category, applied, page]);
 
   useEffect(() => {
-    loadTransactions();
-  }, [loadTransactions]);
+    loadReport();
+  }, [loadReport]);
+
+  function handleApply(e) {
+    if (e) e.preventDefault();
+    setPage(1);
+    setApplied((prev) => ({
+      ...prev,
+      type: draftType,
+      dateFrom: draftDateFrom,
+      dateTo: draftDateTo,
+      search: draftSearch,
+    }));
+  }
+
+  function handleClear() {
+    setDraftType('all');
+    setDraftDateFrom('');
+    setDraftDateTo('');
+    setDraftSearch('');
+    setPage(1);
+    setApplied({
+      userId: 'all',
+      type: 'all',
+      dateFrom: '',
+      dateTo: '',
+      search: '',
+    });
+    if (searchParams.has('userId')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('userId');
+      setSearchParams(nextParams, { replace: true });
+    }
+  }
 
   function handleExport() {
     downloadCsv(
-      'sportzone-transactions',
-      ['Transaction ID', 'Sender', 'Receiver', 'Transaction Type', 'Virtual Amount', 'Previous Balance', 'Updated Balance', 'Date & Time', 'Status', 'Remarks'],
+      csvName,
+      ['Report ID', 'From', 'To / Account', 'Type', 'Credit', 'Debit', 'Opening Balance', 'Closing Balance', 'Date & Time', 'Remarks'],
       items.map((tx) => [
         tx.id,
-        tx.senderUsername || tx.username,
-        tx.receiverUsername || tx.username,
+        tx.senderUsername || tx.actorUsername || '—',
+        tx.username,
         tx.type,
-        tx.amount,
+        tx.credit,
+        tx.debit,
         tx.openingBalance,
         tx.closingBalance,
         formatDateTimeShort(tx.createdAt),
-        tx.status,
         tx.remarks,
       ])
     );
@@ -487,98 +650,145 @@ export function AdminTransactionsPage() {
     <div className="sz-adm-page">
       <div className="sz-adm-page-head">
         <div>
-          <h1 className="sz-adm-page-title">Transaction History</h1>
+          <h1 className="sz-adm-page-title">{title}</h1>
           <p className="sz-adm-page-sub">
-            Complete platform ledger of credits, debits, virtual transfers, bets, and simulated requests ({total} records).
+            {subtitle} ({total} records)
           </p>
         </div>
-        <div className="d-flex gap-2">
-          <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" onClick={loadTransactions}>
-            <FiRefreshCw size={14} />
-            <span>Refresh</span>
-          </button>
-          <button type="button" className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm" disabled={items.length === 0} onClick={handleExport}>
-            <FiDownload size={14} />
-            <span>Export CSV</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm"
+          disabled={items.length === 0}
+          onClick={handleExport}
+        >
+          <FiDownload size={14} />
+          <span>Export CSV</span>
+        </button>
       </div>
 
       {error && <div className="alert alert-danger py-2 px-3 small mb-3">{error}</div>}
 
-      <div className="sz-adm-panel mb-3">
-        <div className="sz-adm-toolbar">
-          <div className="sz-adm-search-box">
-            <FiSearch size={14} className="text-secondary" />
-            <input
-              type="text"
-              placeholder="Search ID, sender, receiver, remark..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            />
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            <select className="form-select form-select-sm sz-adm-select" value={userId} onChange={(e) => { setUserId(e.target.value); setPage(1); }}>
-              <option value="all">All Users</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>{u.username}</option>
-              ))}
-            </select>
-            <select className="form-select form-select-sm sz-adm-select" value={type} onChange={(e) => { setType(e.target.value); setPage(1); }}>
-              <option value="all">All Types</option>
-              <option value="admin_credit">Admin Credit</option>
-              <option value="admin_debit">Admin Debit</option>
-              <option value="transfer_out">Transfer Out</option>
-              <option value="transfer_in">Transfer In</option>
-              <option value="admin_transfer_out">Admin Transfer Out</option>
-              <option value="admin_transfer_in">Admin Transfer In</option>
-              <option value="bet_stake">Bet Stake</option>
-              <option value="casino_round">Casino Round</option>
-              <option value="withdrawal_request">Sim. Withdrawal</option>
-            </select>
-            <input type="date" className="form-control form-control-sm sz-adm-input" style={{ width: 138 }} value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} />
-            <input type="date" className="form-control form-control-sm sz-adm-input" style={{ width: 138 }} value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} />
-          </div>
+      {/* Clean Single-Row Filter Bar */}
+      <form className="sz-adm-filter-bar" onSubmit={handleApply}>
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor={`rep-type-${category}`}>
+            {typeLabel}:
+          </label>
+          <select
+            id={`rep-type-${category}`}
+            className="sz-adm-filter-select"
+            value={draftType}
+            onChange={(e) => setDraftType(e.target.value)}
+          >
+            {typeOptions.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
-      </div>
 
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor={`rep-from-${category}`}>
+            From:
+          </label>
+          <input
+            id={`rep-from-${category}`}
+            type="date"
+            className="sz-adm-filter-date"
+            value={draftDateFrom}
+            onChange={(e) => setDraftDateFrom(e.target.value)}
+          />
+        </div>
+
+        <div className="sz-adm-filter-field">
+          <label className="sz-adm-filter-label" htmlFor={`rep-to-${category}`}>
+            To:
+          </label>
+          <input
+            id={`rep-to-${category}`}
+            type="date"
+            className="sz-adm-filter-date"
+            value={draftDateTo}
+            onChange={(e) => setDraftDateTo(e.target.value)}
+          />
+        </div>
+
+        <button type="submit" className="sz-adm-filter-apply">
+          Apply
+        </button>
+        <button type="button" className="sz-adm-filter-clear" onClick={handleClear}>
+          Clear
+        </button>
+
+        <div className="sz-adm-filter-search">
+          <FiSearch size={15} />
+          <input
+            type="text"
+            placeholder="Search records..."
+            value={draftSearch}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraftSearch(val);
+              setPage(1);
+              setApplied((prev) => ({ ...prev, search: val }));
+            }}
+          />
+        </div>
+      </form>
+
+      {/* Report Table */}
       <div className="sz-adm-panel">
         <div className="table-responsive">
           <table className="sz-adm-table">
             <thead>
               <tr>
-                <th>Transaction ID</th>
-                <th>Sender</th>
-                <th>Receiver</th>
-                <th>Transaction Type</th>
-                <th className="text-end">Virtual Amount</th>
-                <th className="text-end">Previous Balance</th>
-                <th className="text-end">Updated Balance</th>
+                <th>Report ID</th>
+                <th>{category === 'superadmin_to_admin' ? 'From Super Admin' : category === 'admin_to_user' ? 'Admin' : 'Source'}</th>
+                <th>{category === 'superadmin_to_admin' ? 'To Admin' : 'User Account'}</th>
+                <th>Type</th>
+                <th className="text-end">Credit</th>
+                <th className="text-end">Debit</th>
+                <th className="text-end">Closing Balance</th>
                 <th>Date &amp; Time</th>
-                <th>Status</th>
                 <th>Remarks</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={10} className="text-center py-4 text-secondary">Loading transactions...</td></tr>
+                <tr>
+                  <td colSpan={9} className="text-center py-4 text-secondary">
+                    Loading report...
+                  </td>
+                </tr>
               ) : items.length === 0 ? (
-                <tr><td colSpan={10} className="text-center py-4 text-secondary">No transactions match filters.</td></tr>
+                <tr>
+                  <td colSpan={9} className="text-center py-4 text-secondary">
+                    {emptyLabel}
+                  </td>
+                </tr>
               ) : (
                 items.map((tx) => (
                   <tr key={tx.id}>
-                    <td className="font-monospace small text-nowrap">{tx.id}</td>
-                    <td className="small fw-semibold text-dark">{tx.senderUsername || tx.username}</td>
-                    <td className="small fw-semibold text-dark">{tx.receiverUsername || tx.username}</td>
-                    <td className="small text-secondary">{tx.type.replace(/_/g, ' ')}</td>
-                    <td className={`text-end sz-adm-num fw-bold ${tx.credit > 0 ? 'text-success' : 'text-danger'}`}>
-                      {tx.credit > 0 ? `+${fmt(tx.amount)}` : `-${fmt(tx.amount)}`}
+                    <td className="sz-adm-tx-id">{tx.id}</td>
+                    <td className="small fw-semibold text-dark">
+                      {category === 'admin_to_user'
+                        ? tx.credit > 0
+                          ? tx.senderUsername || tx.actorUsername
+                          : tx.receiverUsername || tx.actorUsername
+                        : tx.senderUsername || tx.actorUsername || '—'}
                     </td>
-                    <td className="text-end sz-adm-num text-secondary">{fmt(tx.openingBalance)}</td>
-                    <td className="text-end sz-adm-num fw-semibold">{fmt(tx.closingBalance)}</td>
+                    <td className="fw-bold sz-adm-cell-strong">{tx.username}</td>
+                    <td className="sz-adm-tx-type">{tx.type.replace(/_/g, ' ')}</td>
+                    <td className="text-end sz-adm-num sz-adm-val-pos fw-bold">
+                      {tx.credit > 0 ? `+${fmt(tx.credit)}` : '—'}
+                    </td>
+                    <td className="text-end sz-adm-num sz-adm-val-neg fw-bold">
+                      {tx.debit > 0 ? `-${fmt(tx.debit)}` : '—'}
+                    </td>
+                    <td className="text-end sz-adm-num fw-bold">{fmt(tx.closingBalance)}</td>
                     <td className="text-nowrap small text-secondary">{formatDateTimeShort(tx.createdAt)}</td>
-                    <td className="small text-capitalize">{tx.status}</td>
-                    <td className="small">{tx.remarks}</td>
+                    <td className="sz-adm-tx-remarks">{tx.remarks}</td>
                   </tr>
                 ))
               )}
@@ -586,10 +796,26 @@ export function AdminTransactionsPage() {
           </table>
         </div>
         <div className="sz-adm-pagination">
-          <span className="small text-secondary">Page {page} of {totalPages}</span>
+          <span className="small text-secondary">
+            Page {page} of {totalPages}
+          </span>
           <div className="d-flex gap-2">
-            <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button>
-            <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button>
+            <button
+              type="button"
+              className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </button>
           </div>
         </div>
       </div>
@@ -597,155 +823,60 @@ export function AdminTransactionsPage() {
   );
 }
 
-/* ============================================================================
-   4. ADMIN ACTIVITY LOGS (/admin/activity-logs)
-   ============================================================================ */
-export function AdminActivityLogsPage() {
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [targetType, setTargetType] = useState('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-
-  const loadLogs = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const { data } = await apiClient.get('/admin/activity-logs', {
-        params: { search, targetType, dateFrom, dateTo, page, limit: 20 },
-      });
-      if (data?.ok) {
-        setItems(data.items || []);
-        setTotal(data.total || 0);
-        setTotalPages(data.totalPages || 1);
-      }
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load activity logs.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [search, targetType, dateFrom, dateTo, page]);
-
-  useEffect(() => {
-    loadLogs();
-  }, [loadLogs]);
-
-  function handleExport() {
-    downloadCsv(
-      'sportzone-activity-logs',
-      ['Log ID', 'Date & Time', 'Actor', 'Role', 'Action', 'Target Type', 'Target', 'Details', 'IP'],
-      items.map((l) => [
-        l.id,
-        formatDateTimeShort(l.createdAt),
-        l.actorUsername,
-        l.actorRole,
-        l.action,
-        l.targetType,
-        l.targetLabel,
-        l.details,
-        l.ip,
-      ])
-    );
-  }
-
+export function SuperAdminCreditsReportPage() {
   return (
-    <div className="sz-adm-page">
-      <div className="sz-adm-page-head">
-        <div>
-          <h1 className="sz-adm-page-title">Administrative Activity Logs</h1>
-          <p className="sz-adm-page-sub">
-            Immutable audit trail of account actions, fund adjustments, permission toggles, and security events ({total} entries).
-          </p>
-        </div>
-        <div className="d-flex gap-2">
-          <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" onClick={loadLogs}>
-            <FiRefreshCw size={14} />
-            <span>Refresh</span>
-          </button>
-          <button type="button" className="sz-adm-btn sz-adm-btn-primary sz-adm-btn-sm" disabled={items.length === 0} onClick={handleExport}>
-            <FiDownload size={14} />
-            <span>Export CSV</span>
-          </button>
-        </div>
-      </div>
+    <AdminSeparatedReportPage
+      category="superadmin_to_admin"
+      title="Super Admin Credit Report"
+      subtitle="Virtual demo credits allocated or deducted between Super Admin and Admin accounts"
+      csvName="sportzone-superadmin-credit-report"
+      typeLabel="Type"
+      typeOptions={[
+        { value: 'all', label: 'All' },
+        { value: 'superadmin_allocation', label: 'Credit Allocated' },
+        { value: 'superadmin_deduction', label: 'Credit Deducted' },
+      ]}
+      emptyLabel="No Super Admin credit allocation records found."
+    />
+  );
+}
 
-      {error && <div className="alert alert-danger py-2 px-3 small mb-3">{error}</div>}
+export function AdminToUserReportPage() {
+  return (
+    <AdminSeparatedReportPage
+      category="admin_to_user"
+      title="Admin to User Credit Report"
+      subtitle="Virtual demo credits transferred between Admins and their assigned Users"
+      csvName="sportzone-admin-to-user-report"
+      typeLabel="Type"
+      typeOptions={[
+        { value: 'all', label: 'All' },
+        { value: 'admin_credit', label: 'Admin → User Credit' },
+        { value: 'admin_debit', label: 'User → Admin Reclaim' },
+      ]}
+      emptyLabel="No Admin-to-User credit transfer records found."
+    />
+  );
+}
 
-      <div className="sz-adm-panel mb-3">
-        <div className="sz-adm-toolbar">
-          <div className="sz-adm-search-box">
-            <FiSearch size={14} className="text-secondary" />
-            <input
-              type="text"
-              placeholder="Search action, actor, target, details..."
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            />
-          </div>
-          <div className="d-flex flex-wrap gap-2">
-            <select className="form-select form-select-sm sz-adm-select" value={targetType} onChange={(e) => { setTargetType(e.target.value); setPage(1); }}>
-              <option value="all">All Categories</option>
-              <option value="user">Users</option>
-              <option value="wallet">Wallet</option>
-              <option value="transfer">Transfers</option>
-              <option value="withdrawal">Sim. Withdrawals</option>
-              <option value="settings">Settings</option>
-              <option value="security">Security</option>
-            </select>
-            <input type="date" className="form-control form-control-sm sz-adm-input" style={{ width: 138 }} value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(1); }} />
-            <input type="date" className="form-control form-control-sm sz-adm-input" style={{ width: 138 }} value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(1); }} />
-          </div>
-        </div>
-      </div>
-
-      <div className="sz-adm-panel">
-        <div className="table-responsive">
-          <table className="sz-adm-table">
-            <thead>
-              <tr>
-                <th>Date &amp; Time</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Category</th>
-                <th>Target</th>
-                <th>Details</th>
-                <th>IP</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={7} className="text-center py-4 text-secondary">Loading audit logs...</td></tr>
-              ) : items.length === 0 ? (
-                <tr><td colSpan={7} className="text-center py-4 text-secondary">No activity logs found.</td></tr>
-              ) : (
-                items.map((l) => (
-                  <tr key={l.id}>
-                    <td className="text-nowrap small text-secondary">{formatDateTimeShort(l.createdAt)}</td>
-                    <td className="fw-semibold text-dark">{l.actorUsername}</td>
-                    <td className="font-monospace small text-dark">{l.action}</td>
-                    <td className="small text-capitalize text-secondary">{l.targetType}</td>
-                    <td className="small fw-semibold">{l.targetLabel}</td>
-                    <td className="small">{l.details}</td>
-                    <td className="font-monospace small text-secondary">{l.ip}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="sz-adm-pagination">
-          <span className="small text-secondary">Page {page} of {totalPages}</span>
-          <div className="d-flex gap-2">
-            <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button>
-            <button type="button" className="sz-adm-btn sz-adm-btn-outline sz-adm-btn-sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button>
-          </div>
-        </div>
-      </div>
-    </div>
+export function UserActivityReportPage() {
+  return (
+    <AdminSeparatedReportPage
+      category="user_activity"
+      title="User Activity & Wallet Report"
+      subtitle="User demo bet wagers, match settlements, and user-to-user transfers"
+      csvName="sportzone-user-activity-report"
+      typeLabel="Type"
+      typeOptions={[
+        { value: 'all', label: 'All' },
+        { value: 'bet_stake', label: 'Bet Stakes' },
+        { value: 'bet_win', label: 'Settlement Wins' },
+        { value: 'bet_void_refund', label: 'Void Refunds' },
+        { value: 'bet_loss', label: 'Settlement Losses' },
+        { value: 'transfer_out', label: 'User Transfer Out' },
+        { value: 'transfer_in', label: 'User Transfer In' },
+      ]}
+      emptyLabel="No User bets, match settlements, or user-to-user transfers recorded yet."
+    />
   );
 }

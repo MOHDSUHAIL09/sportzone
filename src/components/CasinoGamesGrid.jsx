@@ -4,7 +4,7 @@ import { GiCoins } from 'react-icons/gi';
 import { CASINO_GAMES, GAME_CATEGORIES } from '../data/casinoGamesCatalog';
 import { useArena } from '../context/ArenaContext';
 import { formatCoins } from '../utils/formatters';
-import imgFootballGoal from '../assets/images/casino_football_goal_1795690755040.jpg';
+import imgFootballGoal from '../assets/images/Wingo.png';
 import imgMatkaGold from '../assets/images/casino_matka_gold_1795690753704.jpg';
 import imgDiceSicbo from '../assets/images/casino_dice_sicbo_1795690756815.jpg';
 import imgBollywoodGlam from '../assets/images/casino_bollywood_glam_1795690756031.jpg';
@@ -20,6 +20,7 @@ import imgBaccaratGold from '../assets/images/casino_baccarat_gold_1795690765784
 import imgDragonTiger from '../assets/images/casino_dragon_tiger_1795690764394.jpg';
 import imgCricketStadium from '../assets/images/casino_cricket_stadium_1795690766648.jpg';
 import imgAndarBahar from '../assets/images/casino_andar_bahar_1795690767684.jpg';
+import { Link } from 'react-router-dom';
 
 const SUITS = ['♠', '♥', '♦', '♣'];
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
@@ -171,17 +172,27 @@ function getEngineOptions(engine) {
         { key: 'triple', label: 'Any Triple', mult: 24.0 },
         { key: 'big', label: 'Big (11–17)', mult: 1.98 },
       ];
-    case 'cricket':
+    case 'cricket':   
       return [
         { key: 'dot', label: 'Dot / Wicket', mult: 2.3 },
         { key: 'runs', label: '1–3 Runs', mult: 2.1 },
         { key: 'boundary', label: '4 or 6 Boundary', mult: 2.6 },
       ];
-    case 'football':
-      return [
-        { key: 'goal', label: 'GOAL Scored', mult: 1.95 },
-        { key: 'save', label: 'Keeper Save / Miss', mult: 2.05 },
-      ];
+case 'football':
+  return [
+    {
+      key: 'goal',
+      label: 'GOAL Scored',
+      mult: 1.95,
+      link: '/game'
+    },
+    {
+      key: 'save',
+      label: 'Keeper Save / Miss',
+      mult: 2.05,
+      link: '/game'
+    },
+  ];
     case 'matka':
       return [
         { key: 'even', label: 'Even Digit', mult: 1.96 },
@@ -881,25 +892,50 @@ export default function CasinoGamesGrid({
       )}
 
       {/* Exact 10-Column Dense Square Game Tile Grid */}
-      <div className="ex-games-grid">
-        {filtered.map((game) => (
-          <button
-            key={game.id}
-            type="button"
-            className={`ex-game-tile ex-theme-${game.theme}`}
-            onClick={() => setActiveGame(game)}
-            title={`Play ${game.title}`}
-          >
-            <div className="ex-tile-artwork">
-              <GamePosterArt game={game} />
-              <div className="ex-tile-scrim" aria-hidden="true" />
-              <div className="ex-tile-poster-title">{game.posterTitle}</div>
-              {game.subtitle && <div className="ex-tile-poster-sub">{game.subtitle}</div>}
+<div className="ex-games-grid">
+  {filtered.map((game) => {
+    const isFootball = game.engine === 'football';
+    const Component = isFootball ? Link : 'button';
+
+    return (
+      <Component
+        key={game.id}
+        {...(isFootball
+          ? { to: '/game' }
+          : {
+              type: 'button',
+              onClick: () => setActiveGame(game),
+            })}
+        className={`ex-game-tile ex-theme-${game.theme}`}
+        title={`Play ${game.title}`}
+        style={{ textDecoration: 'none' }}
+      >
+        <div className="ex-tile-artwork">
+          <GamePosterArt game={game} />
+
+          <div
+            className="ex-tile-scrim"
+            aria-hidden="true"
+          />
+
+          <div className="ex-tile-poster-title">
+            {game.posterTitle}
+          </div>
+
+          {game.subtitle && (
+            <div className="ex-tile-poster-sub">
+              {game.subtitle}
             </div>
-            <div className="ex-tile-footer">{game.title}</div>
-          </button>
-        ))}
-      </div>
+          )}
+        </div>
+
+        <div className="ex-tile-footer">
+          {game.title}
+        </div>
+      </Component>
+    );
+  })}
+</div>
 
       {activeGame && (
         <InstantGameModal game={activeGame} onClose={() => setActiveGame(null)} />

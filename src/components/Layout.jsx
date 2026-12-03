@@ -76,7 +76,7 @@ export default function Layout({ children }) {
                 <Link to="/sports" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>All Sports</Link>
                 <Link to="/leagues" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>Leagues</Link>
                 <Link to="/arena" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>Arena</Link>
-                <Link to="/dashboard" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>Dashboard</Link>
+                {/* <Link to="/dashboard" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>Dashboard</Link> */}
               </div>
             </footer>
           </main>

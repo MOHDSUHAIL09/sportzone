@@ -75,7 +75,7 @@ export default function AuthPortalPage({ adminMode = false }) {
       setError(res.error || 'Sign in failed.');
       return;
     }
-    if (res.user?.role === 'admin') {
+    if (res.user?.role === 'superadmin' || res.user?.role === 'admin') {
       navigate('/admin/dashboard', { replace: true });
     } else {
       navigate('/', { replace: true });

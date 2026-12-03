@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { FiBell, FiCheckCircle, FiGift, FiRefreshCw } from 'react-icons/fi';
+import Withdrawal from './Widthral';
+import { FiBell, FiCheckCircle, FiGift, FiPlusCircle, FiRefreshCw } from 'react-icons/fi';
 import { useArena } from '../context/ArenaContext';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../services/apiClient';
@@ -10,7 +11,7 @@ import { formatDateTimeShort } from '../utils/formatters';
    1. ACCOUNT STATEMENT (/account-statement)
    ============================================================================ */
 export function AccountStatementPage() {
-  const { state, canClaimDailyBonus, claimDailyBonus, resetDemoAccount } = useArena();
+  const { state, canClaimDailyBonus, claimDailyBonus, addDemoBalance, resetDemoAccount } = useArena();
   const { user, isAuthenticated, notifications, unreadCount, markNotificationsRead } = useAuth();
   const [typeFilter, setTypeFilter] = useState('all');
   const [notice, setNotice] = useState(null);
@@ -83,6 +84,8 @@ export function AccountStatementPage() {
 
   return (
     <div className="ex-acc-wrap">
+      <Withdrawal />
+
       <div className="ex-md-section-bar">Account Statement</div>
 
       <div className="ex-acc-toolbar">
@@ -98,43 +101,6 @@ export function AccountStatementPage() {
             <option value="credit">Credit Only</option>
             <option value="debit">Debit Only</option>
           </select>
-          <span className="small fw-semibold" style={{ color: '#334155' }}>
-            Current Virtual Balance: <strong>{Math.round(displayBalance).toLocaleString()}</strong>
-          </span>
-        </div>
-
-        <div className="d-flex flex-wrap gap-2">
-          {isAuthenticated ? (
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary fw-semibold"
-              onClick={loadServerStatement}
-              disabled={loadingServer}
-            >
-              <FiRefreshCw className="me-1" size={13} />
-              Refresh Statement
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="btn btn-sm btn-success fw-semibold"
-                disabled={!canClaimDailyBonus}
-                onClick={handleClaim}
-              >
-                <FiGift className="me-1" size={13} />
-                {canClaimDailyBonus ? '+500 Daily Demo Bonus' : 'Daily Bonus Claimed'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-secondary fw-semibold"
-                onClick={handleReset}
-              >
-                <FiRefreshCw className="me-1" size={13} />
-                Reset Demo Coins
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -178,8 +144,8 @@ export function AccountStatementPage() {
         <table className="ex-acc-table">
           <thead>
             <tr>
-              <th>Date</th>
               <th className="text-center">Sr No</th>
+              <th>Date</th>
               <th className="text-end">Credit</th>
               <th className="text-end">Debit</th>
               <th className="text-end">Pts</th>
@@ -202,8 +168,8 @@ export function AccountStatementPage() {
             ) : (
               filteredTx.map((tx, idx) => (
                 <tr key={tx.id || idx}>
-                  <td className="text-nowrap">{formatDateTimeShort(tx.createdAt)}</td>
                   <td className="text-center">{idx + 1}</td>
+                  <td className="text-nowrap">{formatDateTimeShort(tx.createdAt)}</td>
                   <td className="text-end fw-semibold text-success">
                     {tx.credit > 0 ? tx.credit.toFixed(2) : '0.00'}
                   </td>
@@ -397,7 +363,7 @@ export function CasinoResultsPage() {
 
       <div className="ex-acc-toolbar">
         <span className="small fw-semibold text-dark">
-          Demo Instant Games History ({gameRounds.length} rounds)
+           Instant Games History ({gameRounds.length} rounds)
         </span>
         <Link
           to="/casino"
@@ -488,7 +454,7 @@ export function SetButtonValuesPage() {
           {rows.map((row, idx) => (
             <div className="row g-2" key={idx}>
               <div className="col-6">
-                <input
+              <input
                   type="text"
                   className="form-control form-control-sm"
                   value={row.label}
@@ -529,3 +495,5 @@ export function SetButtonValuesPage() {
     </div>
   );
 }
+
+export { Withdrawal as WithdrawalPage };
