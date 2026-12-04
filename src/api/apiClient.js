@@ -1,5 +1,19 @@
 import axios from "axios";
 
+let memoryAccessToken = null;
+
+export function setMemoryToken(token) {
+  memoryAccessToken = token || null;
+}
+
+export function getMemoryToken() {
+  return memoryAccessToken;
+}
+
+export function clearMemoryToken() {
+  memoryAccessToken = null;
+}
+
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
   timeout: 30000,
@@ -32,6 +46,27 @@ export const getApiErrorMessage = (
     : fallback;
 };
 
+// ================= IDEMPOTENCY KEY =================
+
+export function generateIdempotencyKey(prefix = "op") {
+  return `${prefix}-${crypto.randomUUID()}`;
+}
+
+// ================= REQUEST INTERCEPTOR =================
+
+apiClient.interceptors.request.use(
+  (config) => {
+    if (memoryAccessToken && !config.headers.Authorization) {
+      config.headers.Authorization =
+        `Bearer ${memoryAccessToken}`;
+    }
+
+    return config;
+  },
+
+  (error) => Promise.reject(error)
+);
+
 // ================= RESPONSE INTERCEPTOR =================
 
 apiClient.interceptors.response.use(
@@ -46,13 +81,16 @@ apiClient.interceptors.response.use(
 
     if (status === 401) {
       console.warn("Unauthorized API request.");
+
     } else if (status === 403) {
       console.warn("Access denied.");
+
     } else if (status === 404) {
       console.error(
         "API endpoint not found:",
         error.config?.url
       );
+
     } else if (!error.response) {
       console.error("Network connection error:", {
         baseURL: error.config?.baseURL,
@@ -60,6 +98,7 @@ apiClient.interceptors.response.use(
         message: error.message,
         code: error.code,
       });
+
     } else {
       console.error(getApiErrorMessage(error));
     }

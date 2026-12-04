@@ -16,7 +16,7 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../api/apiClient';
 // import { useAuth } from '../../context/AuthContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 import RegistrationAreaChart from '../../components/admin/RegistrationAreaChart';

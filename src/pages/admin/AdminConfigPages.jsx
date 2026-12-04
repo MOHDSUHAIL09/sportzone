@@ -10,7 +10,7 @@ import {
   FiSearch,
   FiTrash2,
 } from 'react-icons/fi';
-import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../api/apiClient';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
 // import { useAuth } from '../../context/AuthContext';
 import { useArena } from '../../context/ArenaContext';

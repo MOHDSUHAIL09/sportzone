@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FiDownload, FiSearch } from 'react-icons/fi';
-import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../api/apiClient';
 import { formatDateTimeShort } from '../../utils/formatters';
 import { downloadCsv } from '../../utils/csvExport';
 

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FiEye, FiRefreshCw, FiSearch } from 'react-icons/fi';
-import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../api/apiClient';
 import { formatDateTimeShort } from '../../utils/formatters';
 
 /* ============================================================================

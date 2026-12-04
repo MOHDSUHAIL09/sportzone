@@ -4,7 +4,7 @@ import Withdrawal from './Widthral';
 import { FiBell, FiCheckCircle, FiGift, FiPlusCircle, FiRefreshCw } from 'react-icons/fi';
 import { useArena } from '../context/ArenaContext';
 // import { useAuth } from '../context/AuthContext';
-import apiClient from '../services/apiClient';
+import apiClient from '../api/apiClient';
 import { formatDateTimeShort } from '../utils/formatters';
 
 /* ============================================================================

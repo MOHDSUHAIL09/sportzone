@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FiCheckCircle, FiDollarSign, FiRefreshCw, FiSend, FiUserCheck } from 'react-icons/fi';
-import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../api/apiClient';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
 // import { useAuth } from '../../context/AuthContext';
 

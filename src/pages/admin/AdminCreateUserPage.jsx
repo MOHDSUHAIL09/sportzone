@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FiCheckCircle, FiShield, FiUserPlus } from 'react-icons/fi';
-import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../api/apiClient';
 // import { useAuth } from '../../context/AuthContext';
 
 export default function AdminCreateUserPage() {

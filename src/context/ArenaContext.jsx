@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { getFixtureById } from '../services/sportsApi';
-import apiClient from '../services/apiClient';
+import apiClient from '../api/apiClient';
 import { useUser } from './UserContext';
 import {
   canPredictFixture,

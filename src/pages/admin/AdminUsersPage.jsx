@@ -6,7 +6,7 @@ import {
   FiShield,
   FiUserPlus,
 } from 'react-icons/fi';
-import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../api/apiClient';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
 import AccountActionMenu from '../../components/admin/AccountActionMenu';
 // import { useAuth } from '../../context/AuthContext';

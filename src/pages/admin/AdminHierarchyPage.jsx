@@ -9,7 +9,7 @@ import {
   FiUserPlus,
   FiUsers,
 } from 'react-icons/fi';
-import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../api/apiClient';
 // import { useAuth } from '../../context/AuthContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 import { downloadCsv } from '../../utils/csvExport';
