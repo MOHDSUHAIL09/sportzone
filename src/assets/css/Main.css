@@ -8324,7 +8324,7 @@ html, body {
 }
 body {
   font-family: "Plus Jakarta Sans", sans-serif !important;
-  background-color: #f6f8fb;
+  background-color: #f6f8fb !important;
 }
 
 .page-wrapper {

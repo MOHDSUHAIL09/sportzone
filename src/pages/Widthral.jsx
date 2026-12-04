@@ -323,7 +323,6 @@ function BankWithdrawal() {
               <p>
                 {error || "Unable to load user details."}
               </p>
-
               <button
                 type="button"
                 className="wd-btn"

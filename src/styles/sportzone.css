@@ -4568,9 +4568,9 @@ select:focus-visible {
     background-color: #d6ecfb;
   }
 
-  .ex-mob-sheet.is-lay .ex-mob-sheet-body {
+  /* .ex-mob-sheet.is-lay .ex-mob-sheet-body {
     background-color: #fde1e8;
-  }
+  } */
 
   /* Sheet Top Bar */
   .ex-mob-sheet-header {
