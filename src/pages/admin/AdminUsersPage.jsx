@@ -9,13 +9,13 @@ import {
 import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../services/apiClient';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
 import AccountActionMenu from '../../components/admin/AccountActionMenu';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 
 export default function AdminUsersPage({ defaultStatus = 'all' }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { isSuperAdmin, refreshMe } = useAuth();
+  // const { isSuperAdmin, refreshMe } = useAuth();
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);

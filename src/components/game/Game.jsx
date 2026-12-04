@@ -43,10 +43,8 @@ export default function Game() {
   const [toastMessage, setToastMessage] = useState(null);
 
   // ✅ User bets — memory me (session level)
-  const userBetsRef = useRef([]);
+  const [userBets, setUserBets] = useState([]);
 
-  // ✅ Processed periods — duplicate modal na khule
-  const processedPeriodsRef = useRef(new Set());
 
   const toastTimerRef = useRef(null);
   const scrollAreaRef = useRef(null);
@@ -79,83 +77,60 @@ export default function Game() {
     sound.playClick();
   };
 
-  // ✅ Bet evaluate 
-  const evaluateBet = (bet, result) => {
-    let status = 'lost';
-    let winAmount = 0;
-
-    const resultNum = result.number;
-    const resultSize = (result.bigSmall || '').toLowerCase();
-
-    if (bet.type === 'number') {
-      if (String(bet.value) === String(resultNum)) {
-        status = 'won';
-        winAmount = bet.amount * 9;
-      }
-    } else if (bet.type === 'color') {
-      const betColor = bet.value.toLowerCase();
-      if (betColor === 'violet' && (resultNum === 0 || resultNum === 5)) {
-        status = 'won';
-        winAmount = bet.amount * 4.5;
-      } else if (betColor === 'green' && [1, 3, 7, 9].includes(resultNum)) {
-        status = 'won';
-        winAmount = bet.amount * 2;
-      } else if (betColor === 'red' && [2, 4, 6, 8].includes(resultNum)) {
-        status = 'won';
-        winAmount = bet.amount * 2;
-      }
-    } else if (bet.type === 'size') {
-      const betSize = bet.value.toLowerCase();
-      if (betSize === resultSize) {
-        status = 'won';
-        winAmount = bet.amount * 2;
-      }
-    }
-
-    return { status, winAmount };
-  };
-
-  // ✅ Latest result  — evaluate + modal
+  // Calculate expected payout using the original multipliers; actual wallet settlement remains server-side.
   useEffect(() => {
-    if (!latestResult?.period) return;
+    if (!userBets.some(b => b.status === 'pending')) return;
 
-    // Already process kiya?
-    if (processedPeriodsRef.current.has(latestResult.period)) return;
+    const results = Array.isArray(gameResults) ? gameResults : [];
+    const updates = new Map();
+    const modalBets = [];
 
-    // Current round me user ki bets dhundho
-    const periodBets = userBetsRef.current.filter(
-      (b) => b.period === latestResult.period
-    );
-
-    // Koi bet nahi thi → skip
-    if (periodBets.length === 0) {
-      processedPeriodsRef.current.add(latestResult.period);
-      return;
-    }
-    const evaluated = periodBets.map((b) => {
-      const res = evaluateBet(b, latestResult);
-      return {
-        ...b,
-        status: res.status,
-        winAmount: res.winAmount,
-        resultNumber: latestResult.number,
+    for (const bet of userBets) {
+      if (bet.status !== 'pending') continue;
+      const matches = results.filter(r =>
+        String(r.gameid) === String(bet.period)
+      );
+      if (matches.length !== 1) continue;
+      const result = matches[0];
+      const number = String(result.betnumber ?? '').trim();
+      const value = String(bet.betValue ?? '').trim().toLowerCase();
+      const colors = String(result.betcolor ?? '').toLowerCase()
+        .split(/[,/+\s|&]+/).filter(Boolean)
+        .map(c => c === 'purple' ? 'violet' : c);
+      const size = String(result.BigSmallName ?? '').trim().toLowerCase();
+      let matched;
+      if (bet.betType === 'number' && /^[0-9]$/.test(value) && /^[0-9]$/.test(number)) {
+        matched = value === number;
+      } else if (bet.betType === 'color' && ['red','green','violet'].includes(value)
+        && colors.length && colors.every(c => ['red','green','violet'].includes(c))) {
+        matched = colors.includes(value);
+      } else if (bet.betType === 'size' && ['big','small'].includes(value)
+        && ['big','small'].includes(size)) {
+        matched = value === size;
+      }
+      if (matched === undefined) continue;
+      const multiplier = bet.betType === 'number' ? 9
+        : bet.betType === 'color' && value === 'violet' ? 4.5 : 2;
+      const winAmount = matched ? Math.round(Number(bet.amount) * multiplier * 100) / 100 : 0;
+      const update = {
+        status: matched ? 'matched' : 'not-matched',
+        winAmount,
+        expectedPayout: winAmount,
+        settlementConfirmed: false,
+        resultNumber: /^[0-9]$/.test(number) ? Number(number) : null,
       };
-    });
-
-    const hasWon = evaluated.some((b) => b.status === 'won');
-    if (hasWon) {
-      sound.playWin();
-    } else {
-      sound.playLoss();
+      updates.set(bet.id, update);
+      if (String(bet.period) === String(latestResult?.period)) {
+        modalBets.push({ ...bet, ...update, status: matched ? 'won' : 'lost' });
+      }
     }
-
-    setWinModalData({
-      bets: evaluated,
-      result: latestResult,
-    });
-
-    processedPeriodsRef.current.add(latestResult.period);
-  }, [latestResult]);
+    if (!updates.size) return;
+    setUserBets(prev => prev.map(b => updates.has(b.id)
+      ? { ...b, ...updates.get(b.id) } : b));
+    if (modalBets.length && latestResult) {
+      setWinModalData({ bets: modalBets, result: latestResult });
+    }
+  }, [gameResults, userBets, latestResult]);
 
   // ✅ Bet submission
   const handleConfirmBet = async (choice, totalAmount) => {
@@ -185,8 +160,9 @@ export default function Game() {
       betValue = choice.value.charAt(0).toUpperCase() + choice.value.slice(1);
     }
 
+    const submittedPeriod = String(dashboard.gameid);
     const result = await placeBet({
-      gameId: dashboard.gameid,
+      gameId: submittedPeriod,
       gameName,
       regNo: Number(Regno),
       amount: totalAmount,
@@ -200,16 +176,23 @@ export default function Game() {
     }
 
     // ✅ Memory me save karo (evaluation ke liye)
-    userBetsRef.current.push({
+    const historyItem = {
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      period: dashboard.gameid,
+      period: submittedPeriod,
       type: choice.type,
       value: choice.value,
       label: choice.label,
-      amount: totalAmount,
+      betType: choice.type,
+      betValue: choice.value,
+      betLabel: choice.label,
+      status: 'pending',
+      winAmount: null,
+      resultNumber: null,
+      amount: Number(totalAmount),
       mode: '30s',
       timestamp: Date.now(),
-    });
+    };
+    setUserBets(prev => [historyItem, ...prev]);
 
     sound.playBetPlace();
     showToast(`Bet placed: ${choice.label} (₹${totalAmount})`);
@@ -217,31 +200,32 @@ export default function Game() {
   };
 
   return (
-<div
-  className="game-page-root"
-  style={{
-    width: '100%',
-    height: 'calc(100dvh - 160px)',
-    display: 'flex',
-    justifyContent: 'center',
-    overflow: 'hidden',
-    minHeight: 0,
-  }}
->
-<div
-  className="game-page-inner"
-  style={{
-    width: '100%',
-    maxWidth: '480px',
-    backgroundColor: '#f4f7f6',
-    display: 'flex',
-    flexDirection: 'column',
-    height: '100%',
-    minHeight: 0,
-    overflow: 'hidden',
-    position: 'relative',
-  }}
->
+    <div
+      className="game-page-root"
+      style={{
+        width: '100%',
+        height: 'calc(100dvh - 160px)',
+        display: 'flex',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        minHeight: 0,
+      }}
+    >
+      <div
+        className="game-page-inner"
+        style={{
+          width: '100%',
+          maxWidth: '400px',
+          boxSizing: 'border-box',
+          backgroundColor: '#f4f7f6',
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100%',
+          minHeight: 0,
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
         {/* TOP NAVBAR */}
         <div
           style={{
@@ -255,25 +239,30 @@ export default function Game() {
         </div>
 
         {/* SCROLLABLE CONTENT */}
-<div
-  ref={scrollAreaRef}
-  className="game-scroll-area"
-  style={{
-    flex: '1 1 0px',
-    height: 0,
-    minHeight: 0,
-    overflowY: 'scroll',
-    overflowX: 'hidden',
-    overscrollBehavior: 'contain',
-    touchAction: 'pan-y',
-    paddingBottom: '3rem',
-  }}
->
+        <div
+          ref={scrollAreaRef}
+          className="game-scroll-area"
+          style={{
+            flex: '1 1 0px',
+            height: 0,
+            minHeight: 0,
+            width: '100%',
+            boxSizing: 'border-box',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            overscrollBehavior: 'contain',
+            touchAction: 'pan-y',
+            paddingBottom: '1rem',
+            background: '#e2ebf8f2',
+            scrollbarWidth: 'none',
+            msOverflowStyle: 'none'
+          }}
+        >
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              gap: '0.75rem',
+              gap: '0.5rem',
             }}
           >
             <WalletHeader />
@@ -350,7 +339,7 @@ export default function Game() {
                 <TrendChartTab history={gameResults} />
               )}
               {activeTab === 'myHistory' && (
-                <MyHistoryTab bets={userBetsRef.current} />
+                <MyHistoryTab bets={userBets} />
               )}
               {activeTab === 'allBets' && (
                 <AllBetsTab
@@ -419,6 +408,11 @@ export default function Game() {
         )}
       </div>
       <style>{`
+        .game-page-root .game-scroll-area::-webkit-scrollbar {
+          display: none;
+          width: 0;
+          height: 0;
+        }
         @keyframes toastPop {
           from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
           to   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
@@ -426,4 +420,4 @@ export default function Game() {
       `}</style>
     </div>
   );
-}
+} 

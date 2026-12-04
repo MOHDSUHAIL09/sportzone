@@ -27,7 +27,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 
 function buildSidebarGroups(isSuperAdmin) {
@@ -139,8 +139,8 @@ const ROUTE_TITLES = {
 };
 
 export default function AdminLayout() {
-  const { user, isSuperAdmin, notifications, unreadCount, markNotificationsRead, logout } =
-    useAuth();
+  // const { user, isSuperAdmin, notifications, unreadCount, markNotificationsRead, logout } =
+  //   useAuth();
   const sidebarGroups = useMemo(() => buildSidebarGroups(isSuperAdmin), [isSuperAdmin]);
   const location = useLocation();
   const navigate = useNavigate();

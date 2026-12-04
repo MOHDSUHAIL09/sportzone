@@ -57,7 +57,7 @@ export const GameHistoryTab = () => {
   };
 
   return (
-    <div className="bg-white rounded-2xl overflow-hidden shadow-xs border border-gray-100">
+    <div className="bg-white  overflow-hidden shadow-xs ">
       {/* Table Header */}
       <div className="bg-[#008f53] text-white text-xs font-bold py-2.5 px-4 grid grid-cols-12 text-center items-center">
         <div className="col-span-4 text-left">Period</div>

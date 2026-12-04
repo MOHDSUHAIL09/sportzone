@@ -1,9 +1,10 @@
 import React from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 
-import { AuthProvider } from './context/AuthContext';
-import { ArenaProvider } from './context/ArenaContext';
 import { UserProvider } from './context/UserContext';
+import { ArenaProvider } from './context/ArenaContext';
+
+import Toast from './components/Toast';
 
 import LoginPage from './pages/LoginPage';
 import AdminLoginPage from './pages/admin/AdminLoginPage';
@@ -15,45 +16,42 @@ import AdminRoutes from './routes/AdminRoutes';
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <UserProvider>
-          <ArenaProvider>
-            <Routes>
+      <UserProvider>
+        <ArenaProvider>
 
-              {/* Public User Login Page */}
-              <Route
-                path="/login"
-                element={<LoginPage />}
-              />
+          <Toast />
 
-              {/* Dedicated Admin Login Page */}
-              <Route
-                path="/admin/login"
-                element={<AdminLoginPage />}
-              />
+          <Routes>
 
-              {/* Dedicated Super Admin Login Page */}
-              <Route
-                path="/superadmin/login"
-                element={<SuperAdminLoginPage />}
-              />
+            <Route
+              path="/login"
+              element={<LoginPage />}
+            />
 
-              {/* Protected Admin & Super Admin Panel Routes */}
-              <Route
-                path="/admin/*"
-                element={<AdminRoutes />}
-              />
+            <Route
+              path="/admin/login"
+              element={<AdminLoginPage />}
+            />
 
-              {/* Main SportZone Website & User Routes */}
-              <Route
-                path="/*"
-                element={<UserRoutes />}
-              />
+            <Route
+              path="/superadmin/login"
+              element={<SuperAdminLoginPage />}
+            />
 
-            </Routes>
-          </ArenaProvider>
-        </UserProvider>
-      </AuthProvider>
+            <Route
+              path="/admin/*"
+              element={<AdminRoutes />}
+            />
+
+            <Route
+              path="/*"
+              element={<UserRoutes />}
+            />
+
+          </Routes>
+
+        </ArenaProvider>
+      </UserProvider>
     </BrowserRouter>
   );
 }

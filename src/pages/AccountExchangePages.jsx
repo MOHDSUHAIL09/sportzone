@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Withdrawal from './Widthral';
 import { FiBell, FiCheckCircle, FiGift, FiPlusCircle, FiRefreshCw } from 'react-icons/fi';
 import { useArena } from '../context/ArenaContext';
-import { useAuth } from '../context/AuthContext';
+// import { useAuth } from '../context/AuthContext';
 import apiClient from '../services/apiClient';
 import { formatDateTimeShort } from '../utils/formatters';
 
@@ -12,7 +12,7 @@ import { formatDateTimeShort } from '../utils/formatters';
    ============================================================================ */
 export function AccountStatementPage() {
   const { state, canClaimDailyBonus, claimDailyBonus, addDemoBalance, resetDemoAccount } = useArena();
-  const { user, isAuthenticated, notifications, unreadCount, markNotificationsRead } = useAuth();
+  // const { user, isAuthenticated, notifications, unreadCount, markNotificationsRead } = useAuth();
   const [typeFilter, setTypeFilter] = useState('all');
   const [notice, setNotice] = useState(null);
   const [serverRows, setServerRows] = useState([]);

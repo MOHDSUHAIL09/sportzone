@@ -1,190 +1,899 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleChevronRight,
+} from 'lucide-react';
+
 import { sound } from '../../utils/audio.js';
+import { useColor } from '../../context/ColorContext.jsx';
 
-export const MyHistoryTab = ({ bets }) => {
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 5;
+// Read API fields
+const getValue = (obj, keys, fallback = null) => {
+  const entries = Object.entries(obj || {});
 
-  const displayBets =
-    bets && bets.length > 0
-      ? bets
-      : [
-          {
-            id: 'mock-1',
-            period: '2026092300970',
-            mode: '30s',
-            betType: 'number',
-            betValue: '9',
-            betLabel: '9',
-            amount: 100.0,
-            multiplier: 1,
-            timestamp: 1727099059000,
-            status: 'pending',
-          },
-          {
-            id: 'mock-2',
-            period: '2026092300968',
-            mode: '30s',
-            betType: 'number',
-            betValue: '7',
-            betLabel: '7',
-            amount: 300.0,
-            multiplier: 3,
-            timestamp: 1727093276000,
-            status: 'lost',
-            resultNumber: 2,
-          },
-          {
-            id: 'mock-3',
-            period: '2026092300968',
-            mode: '30s',
-            betType: 'number',
-            betValue: '4',
-            betLabel: '4',
-            amount: 300.0,
-            multiplier: 3,
-            timestamp: 1727093271000,
-            status: 'lost',
-            resultNumber: 2,
-          },
-        ];
+  for (const key of keys) {
+    const match = entries.find(
+      ([name]) =>
+        name.toLowerCase().replace(/[_-]/g, '') ===
+        key.toLowerCase().replace(/[_-]/g, '')
+    );
 
-  const totalPages = Math.max(1, Math.ceil(displayBets.length / pageSize));
-  const currentItems = displayBets.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+    if (
+      match &&
+      match[1] !== null &&
+      match[1] !== undefined &&
+      match[1] !== ''
+    ) {
+      return match[1];
+    }
+  }
+
+  return fallback;
+};
+
+const normalizeText = (value) =>
+  String(value ?? '').trim().toLowerCase();
+
+// Normalize user bet
+const normalizeBet = (bet, index) => {
+  const selection =
+    typeof bet.bet === 'object' && bet.bet !== null
+      ? bet.bet
+      : {};
+
+  const betValue = getValue(
+    bet,
+    [
+      'betValue',
+      'betNumber',
+      'selectedNumber',
+      'selectedValue',
+      'betColor',
+      'selection',
+      'selectValue',
+      'betOn',
+      'betLabel',
+      'number',
+      'color',
+      'choice',
+    ],
+    getValue(
+      selection,
+      ['value', 'number', 'color', 'label', 'betValue'],
+      typeof bet.bet === 'string' ||
+      typeof bet.bet === 'number'
+        ? bet.bet
+        : null
+    )
   );
 
-  const formatDateTime = (ts) => {
-    const d = new Date(ts);
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    const hh = String(d.getHours()).padStart(2, '0');
-    const min = String(d.getMinutes()).padStart(2, '0');
-    const ss = String(d.getSeconds()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
+  let betType = normalizeText(
+    getValue(
+      bet,
+      ['betType', 'selectionType', 'type'],
+      getValue(selection, ['type', 'betType'], '')
+    )
+  );
+
+  const value = normalizeText(betValue);
+
+  if (!betType) {
+    if (/^[0-9]$/.test(value)) {
+      betType = 'number';
+    } else if (
+      ['red', 'green', 'violet', 'purple'].includes(value)
+    ) {
+      betType = 'color';
+    } else if (['big', 'small'].includes(value)) {
+      betType = 'size';
+    }
+  }
+
+  return {
+    id: getValue(bet, ['id', 'betId', 'srNo'], index),
+
+    period: getValue(
+      bet,
+      ['period', 'gameid', 'gameId', 'periodNo'],
+      '—'
+    ),
+
+    gameName: getValue(
+      bet,
+      ['gameName', 'game', 'mode']
+    ),
+
+    timestamp: getValue(bet, [
+      'timestamp',
+      'edate',
+      'createdAt',
+      'betTime',
+      'date',
+      'entryDate',
+    ]),
+
+    betType,
+    betValue,
+
+    amount: getValue(bet, [
+      'amount',
+      'betAmount',
+      'betAmt',
+      'totalAmount',
+    ]),
+
+    winAmount: getValue(bet, [
+      'winAmount',
+      'winningAmount',
+      'winAmt',
+      'winningAmt',
+      'payoutAmount',
+    ]),
+
+    lossAmount: getValue(bet, [
+      'lossAmount',
+      'lostAmount',
+      'lossAmt',
+    ]),
+
+    status: normalizeText(
+      getValue(bet, [
+        'status',
+        'betStatus',
+        'resultStatus',
+        'winStatus',
+      ])
+    ),
+  };
+};
+
+// Date formatter
+const formatDateTime = (timestamp) => {
+  if (!timestamp) return '—';
+
+  let value = timestamp;
+
+  if (/^\d+$/.test(String(value))) {
+    value = Number(value);
+
+    if (value < 1000000000000) {
+      value *= 1000;
+    }
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return String(timestamp);
+  }
+
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  const ss = String(date.getSeconds()).padStart(2, '0');
+
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}:${ss}`;
+};
+
+// Amount formatter
+const formatAmount = (amount) => {
+  if (
+    amount === null ||
+    amount === undefined ||
+    amount === ''
+  ) {
+    return '—';
+  }
+
+  const value = Number(amount);
+
+  return Number.isFinite(value)
+    ? Math.abs(value).toFixed(2)
+    : '—';
+};
+
+// Match user bet with actual game result
+const getBetResult = (bet, gameResults) => {
+  const matchingResults = gameResults.filter(
+    (item) =>
+      String(getValue(item, ['gameid', 'period'])) ===
+      String(bet.period)
+  );
+
+  const result =
+    matchingResults.length === 1
+      ? matchingResults[0]
+      : matchingResults.find(
+          (item) =>
+            bet.gameName &&
+            normalizeText(getValue(item, ['game', 'gameName'])) ===
+              normalizeText(bet.gameName)
+        );
+
+  // Prefer confirmed backend status
+  if (['won', 'win', 'success'].includes(bet.status)) {
+    return { status: 'won', result };
+  }
+
+  if (
+    ['lost', 'lose', 'loss', 'failed', 'fail'].includes(
+      bet.status
+    )
+  ) {
+    return { status: 'lost', result };
+  }
+
+  // Result is not available in loaded game history
+  if (!result) {
+    return {
+      status: ['pending', 'waiting', 'processing'].includes(
+        bet.status
+      )
+        ? 'pending'
+        : 'unavailable',
+      result: null,
+    };
+  }
+
+  const betType = normalizeText(bet.betType);
+  const betValue = normalizeText(bet.betValue);
+
+  const resultNumber = getValue(result, [
+    'betnumber',
+    'number',
+    'resultNumber',
+  ]);
+
+  const resultColor = normalizeText(
+    getValue(result, ['betcolor', 'color'])
+  );
+
+  const resultSize = normalizeText(
+    getValue(result, ['BigSmallName', 'bigSmall'])
+  );
+
+  // Number comparison
+  if (
+    betType === 'number' &&
+    /^[0-9]$/.test(betValue) &&
+    /^[0-9]$/.test(String(resultNumber ?? ''))
+  ) {
+    return {
+      status:
+        Number(betValue) === Number(resultNumber)
+          ? 'matched'
+          : 'not-matched',
+      result,
+    };
+  }
+
+  // Color comparison
+  if (['color', 'colour'].includes(betType)) {
+    const selectedColor =
+      betValue === 'purple' ? 'violet' : betValue;
+
+    const colors = resultColor
+      .split(/[,/+\s|&]+/)
+      .filter(Boolean)
+      .map((color) =>
+        color === 'purple' ? 'violet' : color
+      );
+
+    if (
+      ['red', 'green', 'violet'].includes(selectedColor) &&
+      colors.length > 0 &&
+      colors.every((color) =>
+        ['red', 'green', 'violet'].includes(color)
+      )
+    ) {
+      return {
+        status: colors.includes(selectedColor)
+          ? 'matched'
+          : 'not-matched',
+        result,
+      };
+    }
+  }
+
+  // Big / Small comparison
+  if (
+    ['size', 'bigsmall', 'big/small'].includes(betType) &&
+    ['big', 'small'].includes(betValue) &&
+    ['big', 'small'].includes(resultSize)
+  ) {
+    return {
+      status:
+        betValue === resultSize
+          ? 'matched'
+          : 'not-matched',
+      result,
+    };
+  }
+
+  return {
+    status: 'unavailable',
+    result,
+  };
+};
+
+// Status design
+const getStatusStyle = (status) => {
+  switch (status) {
+    case 'won':
+      return {
+        label: 'Win',
+        color: '#22b65d',
+      };
+
+    case 'lost':
+      return {
+        label: 'Lose',
+        color: '#ff4d55',
+      };
+
+    case 'matched':
+      return {
+        label: 'Win',
+        color: '#22b65d',
+      };
+
+    case 'not-matched':
+      return {
+        label: 'Lose',
+        color: '#ff4d55',
+      };
+
+    case 'pending':
+      return {
+        label: 'Pending',
+        color: '#e9a323',
+      };
+
+    default:
+      return {
+        label: 'Unavailable',
+        color: '#999999',
+      };
+  }
+};
+
+// Number and color design
+const getBadgeStyle = (bet) => {
+  const value = normalizeText(bet.betValue);
+
+  if (
+    bet.betType === 'number' &&
+    /^[0-9]$/.test(value)
+  ) {
+    const number = Number(value);
+
+    if (number === 0) {
+      return {
+        background:
+          'linear-gradient(135deg, #ff4d55 50%, #dc35e5 50%)',
+        text: '0',
+      };
+    }
+
+    if (number === 5) {
+      return {
+        background:
+          'linear-gradient(135deg, #48c057 50%, #dc35e5 50%)',
+        text: '5',
+      };
+    }
+
+    return {
+      background: [1, 3, 7, 9].includes(number)
+        ? '#48c057'
+        : '#ff4d55',
+      text: String(number),
+    };
+  }
+
+  if (value === 'red') {
+    return {
+      background: '#ff4d55',
+      text: '',
+    };
+  }
+
+  if (value === 'green') {
+    return {
+      background: '#48c057',
+      text: '',
+    };
+  }
+
+  if (value === 'violet' || value === 'purple') {
+    return {
+      background: '#dc35e5',
+      text: '',
+    };
+  }
+
+  if (value === 'big') {
+    return {
+      background: '#f5a623',
+      text: 'B',
+    };
+  }
+
+  if (value === 'small') {
+    return {
+      background: '#4a90e2',
+      text: 'S',
+    };
+  }
+
+  return {
+    background: '#a3a3a3',
+    text: value || '—',
+  };
+};
+
+export const MyHistoryTab = ({ bets = [] }) => {
+  const { gameResults = [] } = useColor();
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [expandedId, setExpandedId] = useState(null);
+  const [showDetails, setShowDetails] = useState(false);
+
+  const pageSize = 5;
+
+  const rawBets = Array.isArray(bets) ? bets : [];
+
+  const results = Array.isArray(gameResults)
+    ? gameResults
+    : [];
+
+  const displayBets = rawBets.map((item, index) => {
+    const bet = normalizeBet(item, index);
+
+    const outcome = getBetResult(bet, results);
+
+    return {
+      ...bet,
+      calculatedStatus: outcome.status,
+      gameResult: outcome.result,
+    };
+  });
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(displayBets.length / pageSize)
+  );
+
+  const activePage = Math.min(currentPage, totalPages);
+
+  const currentItems = displayBets.slice(
+    (activePage - 1) * pageSize,
+    activePage * pageSize
+  );
+
+  const handlePageChange = (page) => {
+    if (page < 1 || page > totalPages) return;
+
+    sound.playClick();
+    setExpandedId(null);
+    setCurrentPage(page);
   };
 
-  const getBadgeStyle = (bet) => {
-    if (bet.betType === 'number') {
-      const n = parseInt(bet.betValue, 10);
-      if (n === 0) return { bg: 'bg-[#fe4949]', text: `${n}` };
-      if (n === 5) return { bg: 'bg-[#00b977]', text: `${n}` };
-      if ([1, 3, 7, 9].includes(n)) return { bg: 'bg-[#48c057]', text: `${n}` };
-      return { bg: 'bg-[#fb4e4e]', text: `${n}` };
-    }
-    if (bet.betType === 'color') {
-      if (bet.betValue === 'green') return { bg: 'bg-[#48c057]', text: 'G' };
-      if (bet.betValue === 'red') return { bg: 'bg-[#fb4e4e]', text: 'R' };
-      return { bg: 'bg-[#b245f7]', text: 'V' };
-    }
-    if (bet.betType === 'size') {
-      if (bet.betValue.toLowerCase() === 'big') return { bg: 'bg-[#f5a623]', text: 'B' };
-      return { bg: 'bg-[#4a90e2]', text: 'S' };
-    }
-    return { bg: 'bg-[#48c057]', text: bet.betValue };
+  const handleExpand = (id) => {
+    sound.playClick();
+
+    setExpandedId((previous) =>
+      previous === id ? null : id
+    );
   };
 
   return (
-    <div className="bg-white rounded-2xl overflow-hidden shadow-xs border border-gray-100/80">
-      <div className="divide-y divide-gray-100">
-        {currentItems.map((bet) => {
+    <div
+      style={{
+        width: '100%',
+        background: '#ffffff',
+        borderRadius: '12px',
+        overflow: 'hidden',
+        boxSizing: 'border-box',
+        fontFamily: 'Arial, sans-serif',
+      }}
+    >
+      {/* Detail Button */}
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'flex-end',
+          padding: '12px 12px 5px',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => {
+            sound.playClick();
+            setShowDetails((previous) => !previous);
+          }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            background: '#ffffff',
+            color: '#777777',
+            border: '1px solid #d9d9d9',
+            borderRadius: '12px',
+            padding: '8px 12px',
+            fontSize: '13px',
+            cursor: 'pointer',
+          }}
+        >
+          {showDetails ? 'Hide Detail' : 'Detail'}
+
+          <CircleChevronRight
+            size={16}
+            strokeWidth={1.5}
+          />
+        </button>
+      </div>
+
+      {/* Empty History */}
+      {displayBets.length === 0 && (
+        <div
+          style={{
+            padding: '55px 15px',
+            textAlign: 'center',
+            fontSize: '14px',
+            color: '#999999',
+          }}
+        >
+          No history available
+        </div>
+      )}
+
+      {/* History List */}
+      <div style={{ padding: '0 10px' }}>
+        {currentItems.map((bet, index) => {
           const badge = getBadgeStyle(bet);
-          const isWon = bet.status === 'won';
-          const isLost = bet.status === 'lost';
-          const isPending = bet.status === 'pending';
+
+          const status = getStatusStyle(
+            bet.calculatedStatus
+          );
+
+          const isWon = bet.calculatedStatus === 'won';
+          const isMatched = bet.calculatedStatus === 'matched';
+          const isLost = bet.calculatedStatus === 'lost';
+          const isNotMatched = bet.calculatedStatus === 'not-matched';
+
+          const rowId = `${bet.id}-${index}`;
+
+          const isExpanded =
+            showDetails || expandedId === rowId;
+
+          const amount = formatAmount(
+            (isWon || isMatched)
+              ? bet.winAmount
+              : (isLost || isNotMatched)
+              ? bet.lossAmount ?? bet.amount
+              : bet.amount
+          );
 
           return (
             <div
-              key={bet.id}
-              className="py-3.5 px-4 flex items-center justify-between hover:bg-gray-50/50 transition-colors"
+              key={rowId}
+              style={{
+                borderBottom: '1px solid #e2e2e2',
+              }}
             >
-              <div className="flex items-center gap-3">
+              {/* Main History Row */}
+              <button
+                type="button"
+                onClick={() => handleExpand(rowId)}
+                aria-expanded={isExpanded}
+                style={{
+                  width: '100%',
+                  background: 'transparent',
+                  border: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  padding: '15px 0',
+                  minHeight: '80px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  boxSizing: 'border-box',
+                }}
+              >
+                {/* Left Section */}
                 <div
-                  className={`w-11 h-11 rounded-xl flex items-center justify-center text-white text-base font-bold shadow-xs shrink-0 ${badge.bg}`}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    flex: 1,
+                    minWidth: 0,
+                  }}
                 >
-                  {badge.text}
+                  {/* Selected Number / Color */}
+                  <div
+                    style={{
+                      width: '45px',
+                      height: '45px',
+                      borderRadius: '12px',
+                      background: badge.background,
+                      color: '#ffffff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '15px',
+                      fontWeight: '400',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {badge.text}
+                  </div>
+
+                  {/* Period and Date */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '7px',
+                      minWidth: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: '15px',
+                        fontWeight: '400',
+                        color: '#303030',
+                        lineHeight: '19px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {bet.period}
+                    </span>
+
+                    <span
+                      style={{
+                        fontSize: '12px',
+                        color: '#929292',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {formatDateTime(bet.timestamp)}
+                    </span>
+                  </div>
                 </div>
 
-                <div className="flex flex-col">
-                  <span className="text-[14px] text-gray-800 font-normal tracking-tight">
-                    {bet.period}
+                {/* Right Section */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-end',
+                    gap: '5px',
+                    flexShrink: 0,
+                  }}
+                >
+                  {/* Status */}
+                  <span
+                    style={{
+                      minWidth: '84px',
+                      border: `1px solid ${status.color}`,
+                      borderRadius: '5px',
+                      background: '#ffffff',
+                      color: status.color,
+                      padding: '1px 8px',
+                      fontSize: '12px',
+                      lineHeight: '17px',
+                      textAlign: 'center',
+                      boxSizing: 'border-box',
+                    }}
+                  >
+                    {status.label}
                   </span>
-                  <span className="text-[12px] text-gray-400 font-normal mt-0.5">
-                    {formatDateTime(bet.timestamp)}
+
+                  {/* Amount */}
+                  <span
+                    style={{
+                      color:
+                        isWon || isLost || isMatched || isNotMatched
+                          ? status.color
+                          : '#777777',
+                      fontSize: '15px',
+                      fontWeight: '400',
+                    }}
+                  >
+                    {amount === '—'
+                      ? '—'
+                      : `${isWon || isMatched ? '+' : isLost || isNotMatched ? '-' : ''}₹${amount}`}
                   </span>
                 </div>
-              </div>
+              </button>
 
-              <div className="flex flex-col items-end shrink-0">
-                {isLost && (
-                  <>
-                    <span className="border border-[#ff4d4f] text-[#ff4d4f] bg-white text-[11px] px-3.5 py-0.5 rounded-md font-normal text-center min-w-[62px]">
-                      Lose
-                    </span>
-                    <span className="text-[#ff4d4f] text-sm font-normal mt-1">
-                      -₹{bet.amount.toFixed(2)}
-                    </span>
-                  </>
-                )}
+              {/* Expanded Details */}
+              {isExpanded && (
+                <div
+                  style={{
+                    background: '#f7f7f7',
+                    borderRadius: '8px',
+                    padding: '12px',
+                    marginBottom: '12px',
+                  }}
+                >
+                  {[
+                    {
+                      label: 'Period',
+                      value: bet.period,
+                    },
+                    {
+                      label: 'Bet Type',
+                      value: bet.betType || '—',
+                    },
+                    {
+                      label: 'Selected',
+                      value: bet.betValue ?? '—',
+                    },
+                    {
+                      label: 'Bet Amount',
+                      value: `₹${formatAmount(bet.amount)}`,
+                    },
+                    {
+                      label: 'Result Number',
+                      value: getValue(
+                        bet.gameResult,
+                        ['betnumber', 'number'],
+                        '—'
+                      ),
+                    },
+                    {
+                      label: 'Result Color',
+                      value: getValue(
+                        bet.gameResult,
+                        ['betcolor', 'color'],
+                        '—'
+                      ),
+                    },
+                    {
+                      label: 'Result Size',
+                      value: getValue(
+                        bet.gameResult,
+                        ['BigSmallName', 'bigSmall'],
+                        '—'
+                      ),
+                    },
+                    {
+                      label: 'Status',
+                      value: status.label,
+                    },
+                    {
+                      label: 'Time',
+                      value: formatDateTime(bet.timestamp),
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '10px',
+                        padding: '8px 0',
+                        fontSize: '12px',
+                      }}
+                    >
+                      <span style={{ color: '#888888' }}>
+                        {item.label}
+                      </span>
 
-                {isWon && (
-                  <>
-                    <span className="border border-[#52c41a] text-[#52c41a] bg-white text-[11px] px-3.5 py-0.5 rounded-md font-normal text-center min-w-[62px]">
-                      Win
-                    </span>
-                    <span className="text-[#52c41a] text-sm font-normal mt-1">
-                      +₹{(bet.winAmount || bet.amount * 2).toFixed(2)}
-                    </span>
-                  </>
-                )}
-
-                {isPending && (
-                  <>
-                    <span className="border border-[#faad14] text-[#faad14] bg-white text-[11px] px-3.5 py-0.5 rounded-md font-normal text-center min-w-[62px]">
-                      Pending
-                    </span>
-                    <span className="text-gray-500 text-sm font-normal mt-1">
-                      ₹{bet.amount.toFixed(2)}
-                    </span>
-                  </>
-                )}
-              </div>
+                      <span
+                        style={{
+                          color: '#333333',
+                          textAlign: 'right',
+                          overflowWrap: 'anywhere',
+                        }}
+                      >
+                        {String(item.value)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
       {/* Pagination */}
-      <div className="py-4 flex items-center justify-center gap-4 bg-white border-t border-gray-100">
-        <button
-          disabled={currentPage <= 1}
-          onClick={() => {
-            sound.playClick();
-            setCurrentPage((p) => Math.max(1, p - 1));
+      {displayBets.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '25px',
+            padding: '22px 10px',
+            background: '#ffffff',
           }}
-          className="w-9 h-9 rounded-md bg-[#e0e0e0] hover:bg-[#d4d4d4] flex items-center justify-center text-gray-600 disabled:opacity-30 disabled:hover:bg-[#e0e0e0] transition-colors cursor-pointer"
         >
-          <ChevronLeft className="w-5 h-5 stroke-[2.5]" />
-        </button>
+          <button
+            type="button"
+            disabled={activePage <= 1}
+            onClick={() =>
+              handlePageChange(activePage - 1)
+            }
+            aria-label="Previous page"
+            style={{
+              width: '38px',
+              height: '38px',
+              border: 'none',
+              borderRadius: '5px',
+              background:
+                activePage <= 1
+                  ? '#f4f4f4'
+                  : '#14834c',
+              color:
+                activePage <= 1
+                  ? '#cccccc'
+                  : '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor:
+                activePage <= 1
+                  ? 'not-allowed'
+                  : 'pointer',
+            }}
+          >
+            <ChevronLeft size={21} />
+          </button>
 
-        <span className="text-xs text-gray-700 font-normal">
-          {currentPage}/{totalPages}
-        </span>
+          <span
+            style={{
+              fontSize: '13px',
+              color: '#555555',
+            }}
+          >
+            {activePage}/{totalPages}
+          </span>
 
-        <button
-          disabled={currentPage >= totalPages}
-          onClick={() => {
-            sound.playClick();
-            setCurrentPage((p) => Math.min(totalPages, p + 1));
-          }}
-          className="w-9 h-9 rounded-md bg-[#e0e0e0] hover:bg-[#d4d4d4] flex items-center justify-center text-gray-600 disabled:opacity-30 disabled:hover:bg-[#e0e0e0] transition-colors cursor-pointer"
-        >
-          <ChevronRight className="w-5 h-5 stroke-[2.5]" />
-        </button>
-      </div>
+          <button
+            type="button"
+            disabled={activePage >= totalPages}
+            onClick={() =>
+              handlePageChange(activePage + 1)
+            }
+            aria-label="Next page"
+            style={{
+              width: '38px',
+              height: '38px',
+              border: 'none',
+              borderRadius: '5px',
+              background:
+                activePage >= totalPages
+                  ? '#f4f4f4'
+                  : '#14834c',
+              color:
+                activePage >= totalPages
+                  ? '#cccccc'
+                  : '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor:
+                activePage >= totalPages
+                  ? 'not-allowed'
+                  : 'pointer',
+            }}
+          >
+            <ChevronRight size={21} />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,4 +1,3 @@
-
 import React from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
@@ -81,35 +80,39 @@ import Game from "../components/game/Game";
 // ==========================================
 
 function WebsiteSessionGuard({ children }) {
+  const context = useUser();
+
+  // Check UserProvider
+  if (!context) {
+    console.error("UserProvider is missing in App.jsx.");
+
+    return (
+      <div style={{ padding: "20px", textAlign: "center" }}>
+        Unable to initialize user session.
+      </div>
+    );
+  }
 
   const {
-    user,
+    userData,
     isLoggedIn,
+    isAuthenticated,
     loading,
-  } = useUser();
+  } = context;
 
-  // Get registration number from UserContext
   const regno =
-    user?.regno ??
-    user?.Regno ??
-    user?.regNo ??
-    user?.RegNo;
+    userData?.regno ??
+    userData?.Regno ??
+    sessionStorage.getItem("Regno");
 
-  // Check user session
-  const hasValidSession =
-    isLoggedIn &&
+  const validRegno =
     regno != null &&
     String(regno).trim() !== "" &&
     !["null", "undefined", "0"].includes(
       String(regno).trim().toLowerCase()
     );
 
-  // Logged in user
-  if (hasValidSession) {
-    return children;
-  }
-
-  // Wait for initial loading
+  // Wait for dashboard data
   if (loading) {
     return (
       <div
@@ -119,8 +122,16 @@ function WebsiteSessionGuard({ children }) {
     );
   }
 
-  // Redirect only when session is unavailable
-  return <Navigate to="/login" replace />;
+  // Check session
+  const hasValidSession =
+    Boolean(isLoggedIn ?? isAuthenticated) &&
+    validRegno;
+
+  if (!hasValidSession) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
 }
 
 // ==========================================
@@ -128,12 +139,9 @@ function WebsiteSessionGuard({ children }) {
 // ==========================================
 
 export default function UserRoutes() {
-
   return (
     <WebsiteSessionGuard>
-
       <Layout>
-
         <Routes>
 
           {/* Default Route */}
@@ -382,9 +390,7 @@ export default function UserRoutes() {
           />
 
         </Routes>
-
       </Layout>
-
     </WebsiteSessionGuard>
   );
 }

@@ -1,88 +1,234 @@
 import { useState } from 'react';
-import { RotateCw, Flame } from 'lucide-react';
+import { RotateCw, Flame, Wallet, Volume2 } from 'lucide-react';
 import { sound } from '../../utils/audio.js';
 import { useColor } from '../../context/ColorContext.jsx';
 
-
 export const WalletHeader = () => {
   const [isRotating, setIsRotating] = useState(false);
-    const { dashboard } = useColor();
+  const { dashboard } = useColor();
 
   const handleRefresh = () => {
+    if (isRotating) return;
+
     sound.playClick();
     setIsRotating(true);
+
     setTimeout(() => setIsRotating(false), 500);
   };
 
   return (
-    <div className="w-full select-none bg-[#0c7844] rounded-b-[28px] pt-1 pb-3.5 px-3 shadow-md">
-      {/* White Wallet Balance Card */}
-      <div className="bg-white rounded-2xl pt-4 pb-4 px-4 shadow-sm flex flex-col items-center">
-        <div className="flex items-center justify-center gap-2 max-w-full">
-          <span className="text-2xl sm:text-3xl font-black text-[#111827] tracking-tight font-sans truncate">
-            ₹{dashboard?.currentamt}
+    <div
+      className="w-full select-none"
+      style={{
+        background: 'linear-gradient(180deg, #087443 0%, #14965b 100%)',
+        padding: '8px 12px 12px',
+        borderRadius: '0 0 20px 20px',
+        boxSizing: 'border-box',
+        boxShadow: '0 4px 10px rgba(0, 80, 40, 0.12)',
+        fontFamily: 'Arial, sans-serif'
+      }}
+    >
+      {/* Wallet Balance Card */}
+      <div
+        style={{
+          position: 'relative',
+          background: '#ffffff',
+          borderRadius: '14px',
+          padding: '18px 15px',
+          boxSizing: 'border-box',
+          boxShadow: '0 3px 8px rgba(0, 0, 0, 0.08)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          overflow: 'hidden'
+        }}
+      >
+        {/* Wallet Label */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+            marginBottom: '7px'
+          }}
+        >
+          <Wallet
+            size={16}
+            strokeWidth={2}
+            color="#16834e"
+          />
+
+          <span
+            style={{
+              color: '#737b77',
+              fontSize: '12px',
+              fontWeight: '500',
+              lineHeight: '18px'
+            }}
+          >
+            Wallet balance
           </span>
+        </div>
+
+        {/* Wallet Amount */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '10px',
+            maxWidth: '100%'
+          }}
+        >
+          <span
+            style={{
+              fontSize: '28px',
+              fontWeight: '700',
+              color: '#18251e',
+              lineHeight: '34px',
+              letterSpacing: '-0.7px',
+              fontVariantNumeric: 'tabular-nums',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            ₹{Number(dashboard?.currentamt ?? 0).toLocaleString(
+              'en-IN',
+              {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+              }
+            )}
+          </span>
+
+          {/* Refresh Button */}
           <button
+            type="button"
             onClick={handleRefresh}
-            className="text-gray-400 hover:text-gray-600 transition-colors p-0.5 cursor-pointer"
+            disabled={isRotating}
             title="Refresh balance"
+            aria-label="Refresh balance"
+            style={{
+              width: '28px',
+              height: '28px',
+              borderRadius: '50%',
+              background: '#edf7f1',
+              border: '1px solid #deeee4',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              cursor: isRotating ? 'wait' : 'pointer',
+              outline: 'none'
+            }}
           >
             <RotateCw
-              className={`w-4 h-4 stroke-[2.2] transition-transform duration-500 ${
-                isRotating ? 'rotate-180 text-[#0c7844]' : ''
-              }`}
+              size={14}
+              strokeWidth={2}
+              color="#16834e"
+              style={{
+                transform: isRotating
+                  ? 'rotate(360deg)'
+                  : 'rotate(0deg)',
+                transition: 'transform 0.5s ease'
+              }}
             />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-center gap-2 mt-2">
-          <svg className="w-5 h-4 shrink-0" viewBox="0 0 20 16" fill="none">
-            <rect x="0" y="2" width="20" height="14" rx="2.5" fill="#359266" />
-            <path d="M13 6h7v6h-7a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2z" fill="#297753" />
-            <circle cx="16.5" cy="9" r="1.2" fill="#86efac" />
-            <path d="M2 2C2 1 3 0 5 0h10c2 0 3 1 3 2H2z" fill="#2d7e58" />
-          </svg>
-          <span className="text-sm font-medium text-gray-700">Wallet balance</span>
-        </div>
-
-        <div className="w-full grid grid-cols-2 gap-3 mt-4">
-          <button
-            className=" w-full py-2.5 px-4 rounded-full  border-2 border-[#097b42] text-[#097b42] text-sm font-bold transition cursor-pointer text-center" style={{background: "#e6eae1"}}
-          >
-            Withdraw
-          </button>
-
-          <button
-            className="w-full py-2.5 px-4 rounded-full bg-[#0c7844] hover:bg-[#0a673a] active:bg-[#085630] text-white text-sm font-bold shadow-xs transition cursor-pointer text-center"
-          >
-            Deposit
           </button>
         </div>
       </div>
 
-      {/* Notice Speaker Bar - Continuous Marquee */}
-      <div className="mt-3 bg-white rounded-full py-2 px-3.5 flex items-center justify-between shadow-xs overflow-hidden">
-        <div className="flex items-center gap-2 overflow-hidden flex-1 mr-2 relative min-w-0">
-          <span className="text-[#4ade80] shrink-0  bg-white pr-1">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
-            </svg>
-          </span>
-
-          <div className="overflow-hidden whitespace-nowrap flex-1 flex items-center">
-            <span className="text-xs text-gray-700 font-normal inline-block animate-marquee">
-              Say Goodbye to Bank Delays – Try UPI &amp; Crypto Quick Withdrawals! ⚡ 24/7 Fast Payouts &amp; Highest Multipliers on AD689!
-            </span>
-          </div>
+      {/* Announcement Bar */}
+      <div
+        style={{
+          background: '#ffffff',
+          borderRadius: '30px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginTop: '10px',
+          padding: '5px 6px 5px 10px',
+          minHeight: '35px',
+          gap: '8px',
+          overflow: 'hidden',
+          boxSizing: 'border-box',
+          boxShadow: '0 2px 5px rgba(0, 0, 0, 0.05)'
+        }}
+      >
+        {/* Speaker Icon */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0
+          }}
+        >
+          <Volume2
+            size={16}
+            strokeWidth={2}
+            color="#16834e"
+          />
         </div>
 
-        <button
-          className="shrink-0  flex items-center gap-1 bg-[#137841] hover:bg-[#0f6436] text-white text-xs font-semibold px-3 py-1 rounded-full cursor-pointer shadow-xs transition"
+        {/* Announcement Text */}
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            overflow: 'hidden',
+            whiteSpace: 'nowrap',
+            display: 'flex',
+            alignItems: 'center'
+          }}
         >
-          <Flame className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+          <span
+            className="animate-marquee"
+            style={{
+              display: 'inline-block',
+              fontSize: '11px',
+              fontWeight: '400',
+              color: '#525b55',
+              lineHeight: '16px'
+            }}
+          >
+            Say Goodbye to Bank Delays – Try UPI &amp;
+            Crypto Quick Withdrawals! ⚡ 24/7 Fast Payouts
+            &amp; Highest Multipliers on AD689!
+          </span>
+        </div>
+
+        {/* Detail Button */}
+        <button
+          type="button"
+          style={{
+            background: '#12834c',
+            color: '#ffffff',
+            border: 'none',
+            borderRadius: '20px',
+            padding: '5px 11px',
+            height: '26px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '4px',
+            flexShrink: 0,
+            fontSize: '11px',
+            fontWeight: '600',
+            cursor: 'pointer',
+            boxShadow: '0 2px 4px rgba(18, 131, 76, 0.15)'
+          }}
+        >
+          <Flame
+            size={12}
+            color="#ffda72"
+            fill="#ffda72"
+          />
+
           <span>Detail</span>
         </button>
       </div>
     </div>
   );
-};
+};  

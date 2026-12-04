@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FiCheckCircle, FiShield, FiUserPlus } from 'react-icons/fi';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 
 export default function AdminCreateUserPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, isSuperAdmin, refreshMe } = useAuth();
+  // const { user, isSuperAdmin, refreshMe } = useAuth();
 
   const initialRole = isSuperAdmin && searchParams.get('role') === 'admin' ? 'admin' : 'user';
   const queryParentAdminId = searchParams.get('parentAdminId') || '';

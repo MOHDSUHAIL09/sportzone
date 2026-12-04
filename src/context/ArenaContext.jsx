@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { getFixtureById } from '../services/sportsApi';
 import apiClient from '../services/apiClient';
-import { useAuth } from './AuthContext';
+import { useUser } from './UserContext';
 import {
   canPredictFixture,
   determineFixtureWinner,
@@ -109,8 +109,12 @@ function loadState(storageKey = STORAGE_KEY, seedCoins = null) {
 const ArenaContext = createContext(null);
 
 export function ArenaProvider({ children }) {
-  const { user, settings, updateUserState } = useAuth();
-  const activeStorageKey = getArenaStorageKey(user?.id);
+  const { user, userData, refreshUserData } = useUser();
+  const settings = userData?.settings;
+  const updateUserState = useCallback(() => {
+    return refreshUserData();
+  }, [refreshUserData]);
+  const activeStorageKey = getArenaStorageKey(user?.regno);
   const [state, setState] = useState(() => loadState(activeStorageKey, user?.virtualBalance));
   const [loadedKey, setLoadedKey] = useState(activeStorageKey);
   const [settling, setSettling] = useState(false);

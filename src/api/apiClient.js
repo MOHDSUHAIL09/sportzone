@@ -1,30 +1,5 @@
 import axios from "axios";
 
-let memoryToken = null;
-
-// Set authenticated server token
-export function setMemoryToken(token) {
-  memoryToken = token || null;
-}
-
-// Clear token on logout
-export function clearMemoryToken() {
-  memoryToken = null;
-}
-
-// API error handler
-export function getApiErrorMessage(
-  error,
-  fallback = "Something went wrong."
-) {
-  return (
-    error?.response?.data?.message ||
-    error?.response?.data?.error ||
-    error?.message ||
-    fallback
-  );
-}
-
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
   timeout: 30000,
@@ -35,46 +10,58 @@ const apiClient = axios.create({
   },
 });
 
-// API headers
-apiClient.defaults.headers.common["X-LoginKey"] =
-  import.meta.env.VITE_URL_LOGINKEY;
+// ================= ERROR MESSAGE =================
 
-apiClient.defaults.headers.common["X-MSPassword"] =
-  import.meta.env.VITE_MS_PASSWORD;
+export const getApiErrorMessage = (
+  error,
+  fallback = "Something went wrong."
+) => {
+  const message =
+    error?.response?.data?.message ||
+    error?.response?.data?.Message ||
+    error?.response?.data?.error ||
+    error?.message ||
+    fallback;
 
-// Request interceptor
-apiClient.interceptors.request.use(
-  (config) => {
-    if (memoryToken) {
-      config.headers.Authorization =
-        `Bearer ${memoryToken}`;
-    }
+  if (Array.isArray(message)) {
+    return message.join(", ");
+  }
 
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
+  return typeof message === "string"
+    ? message
+    : fallback;
+};
 
-// Response interceptor
+// ================= RESPONSE INTERCEPTOR =================
+
 apiClient.interceptors.response.use(
   (response) => response,
 
   (error) => {
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+
     const status = error.response?.status;
 
     if (status === 401) {
-      console.warn(
-        "Unauthorized API request:",
+      console.warn("Unauthorized API request.");
+    } else if (status === 403) {
+      console.warn("Access denied.");
+    } else if (status === 404) {
+      console.error(
+        "API endpoint not found:",
         error.config?.url
       );
-    }
-
-    if (status === 403) {
-      console.warn("Access denied.");
-    }
-
-    if (!error.response) {
-      console.warn("Network connection error.");
+    } else if (!error.response) {
+      console.error("Network connection error:", {
+        baseURL: error.config?.baseURL,
+        endpoint: error.config?.url,
+        message: error.message,
+        code: error.code,
+      });
+    } else {
+      console.error(getApiErrorMessage(error));
     }
 
     return Promise.reject(error);

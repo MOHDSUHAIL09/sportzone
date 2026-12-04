@@ -1,20 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { toast } from '../components/Toast';
 import {
-  FiCheckCircle,
   FiDownload,
   FiKey,
   FiLock,
-  FiRefreshCw,
-  FiSearch,
   FiSend,
-  FiUserCheck,
 } from 'react-icons/fi';
-import { useAuth } from '../context/AuthContext';
-import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../services/apiClient';
-import AdminConfirmDialog from '../components/admin/AdminConfirmDialog';
-import { formatDateTimeShort } from '../utils/formatters';
+import { useUser } from '../context/UserContext';
+// import { useAuth } from '../context/AuthContext';
 import { downloadCsv } from '../utils/csvExport';
+import apiClient, { getApiErrorMessage } from '../api/apiClient';
 
 function SignInRequiredCard({ title }) {
   return (
@@ -34,584 +30,168 @@ function SignInRequiredCard({ title }) {
   );
 }
 
-/* ============================================================================
-   1. NORMAL USER VIRTUAL FUND TRANSFER (/fund-transfer)
-   ============================================================================ */
+function useWalletAccount() {
+  const { user, userData, loading, isLoggedIn } = useUser();
+  const regno = Number(user?.regno ?? user?.regNo ?? user?.Regno);
+  return { regno, loading, valid: Boolean(isLoggedIn) && Number.isSafeInteger(regno) && regno > 0 && (userData?.regno == null || Number(userData.regno) === regno) };
+}
+
+const money = value => Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// The shared Axios client returns the complete Axios response.
+function parseBody(value) {
+  if (typeof value === 'string') {
+    try { return JSON.parse(value); } catch { throw new Error('API returned non-JSON data. Check the request URL.'); }
+  }
+  return value;
+}
+function readResponse(res, label) {
+  const data = parseBody(res.data);
+  if (import.meta.env.DEV) {
+    console.info(label, { status: res.status, url: res.config?.url,
+      keys: Object.keys(data || {}), result: data?.result,
+      responseKeys: Object.keys(data?.response || {}) });
+  }
+  return data;
+}
+function authHeaders() {
+  const token = sessionStorage.getItem('token');
+  return token && !['null', 'undefined'].includes(token)
+    ? { Authorization: `Bearer ${token}` } : {};
+}
+const isTrue = v => v === true || String(v).trim().toLowerCase() === 'true';
+function useReceiver(receiver, regno, enabled) {
+  const [state, setState] = useState(null);
+  const id = receiver.trim();
+  useEffect(() => {
+    setState(null);
+    if (!enabled || !id) return;
+    const controller = new AbortController();
+    let active = true;
+    const timer = setTimeout(async () => {
+      try {
+        const data = readResponse(await apiClient.get('/Auth/UserDetailsById', { params: { loingId: id }, signal: controller.signal, headers: authHeaders() }), 'Receiver API');
+        const u = parseBody(data?.user);
+        if (!isTrue(data?.result) || !u || String(u.LoginID).toLowerCase() !== id.toLowerCase()) throw new Error(data?.message || 'Receiver verification failed: unexpected result or LoginID. Check Receiver API log.');
+        if (Number(u.regNo) === regno) throw new Error('Cannot transfer to your own account.');
+        const name = u.Name || [u.fName, u.lName].filter(Boolean).join(' ');
+        if (!name) throw new Error('Receiver name unavailable.');
+        if (active) setState({ id, regno, name });
+      } catch (e) { if (active) setState({ id, regno, error: e.response?.data?.message || e.message || 'Receiver lookup failed.' }); }
+    }, 450);
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
+  }, [id, regno, enabled]);
+  return enabled && state?.id === id && state?.regno === regno ? state : null;
+}
+
+function useWalletReport(regno, enabled) {
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const request = useRef(0);
+  const reload = useCallback(async () => {
+    const id = ++request.current;
+    if (!enabled) { setReport(null); setLoading(false); return; }
+    setLoading(true); setError('');
+    try {
+      const data = readResponse(await apiClient.get(`/DepositReport/WalletReport/${regno}`, { params: { type: 'all' }, headers: authHeaders() }), 'Wallet API');
+      const body = parseBody(data?.response);
+      if ((data?.result != null && !isTrue(data.result)) || !Array.isArray(body?.walletData)) throw new Error(data?.message || 'Wallet report response missing walletData. Check Network response and apiClient interceptor.');
+      if (id === request.current) setReport({ ...body, regno });
+    } catch (err) {
+      if (id === request.current) { setReport(null); setError(err.response?.data?.message || err.message || 'Unable to load report'); }
+    } finally { if (id === request.current) setLoading(false); }
+  }, [regno, enabled]);
+  useEffect(() => { reload(); return () => { request.current++; }; }, [reload]);
+  return { report: enabled && report?.regno === regno ? report : null, loading, error, reload };
+}
+
 export function UserFundTransferPage() {
-  const { user, isAuthenticated, refreshMe, updateUserState } = useAuth();
-
-  const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [receiverInput, setReceiverInput] = useState('');
-  const [verifiedReceiver, setVerifiedReceiver] = useState(null);
-  const [verifying, setVerifying] = useState(false);
+  const { refreshUserData } = useUser();
+  const { regno, loading: accountLoading, valid } = useWalletAccount();
+  const { report, loading, error: reportError, reload } = useWalletReport(regno, valid);
+  const [receiver, setReceiver] = useState('');
   const [amount, setAmount] = useState('');
-  const [transactionPassword, setTransactionPassword] = useState('');
-  const [remarks, setRemarks] = useState('');
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const receiverInfo = useReceiver(receiver, regno, valid);
   const [submitting, setSubmitting] = useState(false);
-  const [idemKey, setIdemKey] = useState('');
-
-  const loadSummary = useCallback(async () => {
-    if (!isAuthenticated) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      const { data } = await apiClient.get('/wallet/summary');
-      if (data?.ok) {
-        setSummary(data);
-        if (data.user) updateUserState(data.user);
-      }
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load virtual wallet details.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated, updateUserState]);
-
-  useEffect(() => {
-    loadSummary();
-  }, [loadSummary]);
-
-  if (!isAuthenticated) {
-    return <SignInRequiredCard title="Fund Transfer" />;
-  }
-
-  const limits = summary?.limits || {};
-  const availableBalance = Number(summary?.user?.virtualBalance ?? user?.virtualBalance ?? 0);
-  const dailyTransferred = Number(summary?.dailyTransferred ?? 0);
-  const dailyRemaining = Math.max(0, (limits.dailyTransferLimit || 0) - dailyTransferred);
-  const transferAllowed =
-    limits.fundTransferGlobalEnabled !== false && summary?.user?.fundTransferEnabled !== false;
-
-  async function handleVerifyReceiver() {
-    setError('');
-    setVerifiedReceiver(null);
-    if (!receiverInput.trim()) {
-      setError('Please enter a receiver Username or User ID.');
-      return;
-    }
-    setVerifying(true);
-    try {
-      const { data } = await apiClient.post('/wallet/verify-receiver', {
-        receiver: receiverInput.trim(),
-      });
-      if (data?.ok) {
-        setVerifiedReceiver(data.receiver);
-      }
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Receiver verification failed.'));
-    } finally {
-      setVerifying(false);
-    }
-  }
-
-  function handleOpenConfirm(e) {
+  const lock = useRef(false);
+  const balance = report?.matchingIncome == null ? NaN : Number(report.matchingIncome);
+  const ready = valid && !accountLoading && !loading && Number.isFinite(balance) && balance >= 0;
+  async function transfer(e) {
     e.preventDefault();
-    setError('');
-    setSuccess('');
-
-    if (!transferAllowed) {
-      setError('Virtual fund transfers are currently disabled for your account or platform.');
-      return;
-    }
-    if (!verifiedReceiver) {
-      setError('Please verify the receiver account before transferring.');
-      return;
-    }
-    const numAmt = Number(amount);
-    if (!Number.isFinite(numAmt) || numAmt <= 0) {
-      setError('Enter a valid positive virtual amount.');
-      return;
-    }
-    if (limits.minTransferAmount && numAmt < limits.minTransferAmount) {
-      setError(`Minimum transfer amount is ${limits.minTransferAmount.toLocaleString()}.`);
-      return;
-    }
-    if (limits.maxTransferAmount && numAmt > limits.maxTransferAmount) {
-      setError(`Maximum single transfer amount is ${limits.maxTransferAmount.toLocaleString()}.`);
-      return;
-    }
-    if (numAmt > dailyRemaining) {
-      setError(`Exceeds remaining daily transfer limit (${dailyRemaining.toLocaleString()}).`);
-      return;
-    }
-    if (numAmt > availableBalance) {
-      setError('Insufficient virtual balance.');
-      return;
-    }
-    if (limits.requireTransactionPassword && !transactionPassword.trim()) {
-      setError('Transaction password is required.');
-      return;
-    }
-
-    setIdemKey(generateIdempotencyKey('usr-trf'));
-    setConfirmOpen(true);
-  }
-
-  async function handleExecuteTransfer() {
-    setSubmitting(true);
-    setError('');
+    if (lock.current || submitting) return;
+    const reciveId = receiver.trim();
+    const n = Number(amount);
+    if (!reciveId) return toast.error('Please enter receiver ID.');
+    if (!receiverInfo?.name) return toast.error(receiverInfo?.error || 'Please wait for receiver verification.');
+    if (!amount.trim() || !/^\d+(\.\d{1,2})?$/.test(amount) || !Number.isFinite(n) || n <= 0) return toast.error('Please enter a valid transfer amount.');
+    if (!ready) return toast.error('Wallet balance unavailable. Please wait or reopen the report.');
+    if (n > balance) return toast.error('Insufficient wallet balance.');
+    lock.current = true; setSubmitting(true);
     try {
-      const { data } = await apiClient.post('/wallet/transfer', {
-        receiver: verifiedReceiver.id,
-        amount: Number(amount),
-        transactionPassword,
-        remarks: remarks.trim() || 'Virtual credit transfer',
-        idempotencyKey: idemKey,
-      });
-      if (data?.ok) {
-        setConfirmOpen(false);
-        setSuccess(
-          `Transferred ${Number(amount).toLocaleString()} virtual credits to ${verifiedReceiver.username} (${data.transfer.id}).`
-        );
-        setAmount('');
-        setTransactionPassword('');
-        setRemarks('');
-        setReceiverInput('');
-        setVerifiedReceiver(null);
-        if (data.user) updateUserState(data.user);
-        await Promise.all([loadSummary(), refreshMe({ silent: true })]);
-      }
+      const data = readResponse(await apiClient.post('/IncomePayout/deposit-to-deposit', { regno, reciveId, amount: n }, { headers: authHeaders() }), 'Transfer API');
+      if (isTrue(data?.success)) {
+        toast.success(data.message || 'Deposit Balance Transfer Successfully.');
+        setReceiver(''); setAmount('');
+        try { await refreshUserData(); } catch { console.warn('Transfer succeeded; dashboard refresh failed.'); }
+      } else toast.error(data?.message || 'Transfer not confirmed. Check your report before retrying.');
     } catch (err) {
-      setConfirmOpen(false);
-      setError(getApiErrorMessage(err, 'Transfer failed.'));
+      toast.error(err.response?.data?.message || 'Transfer outcome unknown. Check your report before retrying.');
     } finally {
-      setSubmitting(false);
+      try { await reload(); } finally { lock.current = false; setSubmitting(false); }
     }
   }
-
-  return (
-    <div className="ex-acc-wrap">
-      <div className="ex-md-section-bar d-flex align-items-center justify-content-between">
-        <span>Virtual Fund Transfer</span>
-        <Link to="/transfer-history" className="text-white small text-decoration-underline">
-          View Transfer History
-        </Link>
-      </div>
-
-      <div className="bg-white border border-top-0 p-3 p-md-4">
-        {loading ? (
-          <div className="py-4 text-center text-secondary small">Loading virtual wallet limits...</div>
-        ) : (
-          <>
-            <div className="row g-3 mb-3">
-              <div className="col-sm-4">
-                <div className="border p-3 bg-light">
-                  <div className="text-secondary small">Available Virtual Balance</div>
-                  <div className="h5 fw-bold text-dark mb-0 mt-1" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                </div>
-              </div>
-              <div className="col-sm-4">
-                <div className="border p-3 bg-light">
-                  <div className="text-secondary small">Single Transfer Limits</div>
-                  <div className="fw-semibold text-dark mt-1" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {(limits.minTransferAmount || 0).toLocaleString()} – {(limits.maxTransferAmount || 0).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-              <div className="col-sm-4">
-                <div className="border p-3 bg-light">
-                  <div className="text-secondary small">Remaining Daily Limit</div>
-                  <div className="fw-semibold text-dark mt-1" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {dailyRemaining.toLocaleString()} / {(limits.dailyTransferLimit || 0).toLocaleString()}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {!transferAllowed && (
-              <div className="alert alert-warning py-2 px-3 small">
-                Virtual credit transfers are currently disabled by administrator settings.
-              </div>
-            )}
-
-            {limits.requireTransactionPassword && !summary?.user?.hasTransactionPassword && (
-              <div className="alert alert-info py-2 px-3 small">
-                Transaction password is required for transfers.{' '}
-                <Link to="/change-password" className="fw-semibold">
-                  Set your Transaction Password here
-                </Link>
-                .
-              </div>
-            )}
-
-            {error && <div className="alert alert-danger py-2 px-3 small">{error}</div>}
-            {success && (
-              <div className="alert alert-success py-2 px-3 small d-flex align-items-center gap-2">
-                <FiCheckCircle size={15} />
-                <span>{success}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleOpenConfirm} style={{ maxWidth: 620 }}>
-              <div className="mb-3">
-                <label className="form-label small fw-semibold text-dark">
-                  Receiver Username or User ID
-                </label>
-                <div className="input-group input-group-sm">
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="e.g. ananya_s or USR-1002"
-                    value={receiverInput}
-                    onChange={(e) => {
-                      setReceiverInput(e.target.value);
-                      setVerifiedReceiver(null);
-                    }}
-                    disabled={!transferAllowed}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-outline-primary fw-semibold"
-                    style={{ borderColor: '#12618c', color: '#12618c' }}
-                    disabled={verifying || !transferAllowed}
-                    onClick={handleVerifyReceiver}
-                  >
-                    <FiUserCheck size={14} className="me-1" />
-                    {verifying ? 'Checking...' : 'Verify Receiver'}
-                  </button>
-                </div>
-                {verifiedReceiver && (
-                  <div className="mt-2 p-2 border bg-light small text-dark d-flex justify-content-between flex-wrap gap-2">
-                    <span>
-                      Verified Receiver: <strong>{verifiedReceiver.fullName}</strong> ({verifiedReceiver.username})
-                    </span>
-                    <span className="text-success fw-semibold">ID: {verifiedReceiver.id} · Active</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="row g-3 mb-3">
-                <div className="col-sm-6">
-                  <label className="form-label small fw-semibold text-dark">Transfer Amount (Virtual Credits)</label>
-                  <input
-                    type="number"
-                    min={limits.minTransferAmount || 1}
-                    max={limits.maxTransferAmount || 1000000}
-                    step="0.01"
-                    className="form-control form-control-sm"
-                    value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
-                    disabled={!transferAllowed}
-                    required
-                  />
-                </div>
-                {limits.requireTransactionPassword && (
-                  <div className="col-sm-6">
-                    <label className="form-label small fw-semibold text-dark">Transaction Password</label>
-                    <input
-                      type="password"
-                      className="form-control form-control-sm"
-                      value={transactionPassword}
-                      onChange={(e) => setTransactionPassword(e.target.value)}
-                      disabled={!transferAllowed}
-                      required
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="mb-3">
-                <label className="form-label small fw-semibold text-dark">Remarks</label>
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  maxLength={160}
-                  placeholder="Optional note for statement ledger"
-                  value={remarks}
-                  onChange={(e) => setRemarks(e.target.value)}
-                  disabled={!transferAllowed}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="btn btn-sm btn-primary fw-semibold px-4"
-                style={{ backgroundColor: '#12618c', borderColor: '#12618c' }}
-                disabled={!transferAllowed || !verifiedReceiver}
-              >
-                <FiSend size={14} className="me-1" />
-                Review &amp; Confirm Transfer
-              </button>
-            </form>
-          </>
-        )}
-      </div>
-
-      <AdminConfirmDialog
-        open={confirmOpen}
-        title="Confirm Virtual Credit Transfer"
-        message="Virtual credits will be transferred immediately and both account statements will update."
-        confirmLabel="Transfer Now"
-        loading={submitting}
-        details={
-          verifiedReceiver
-            ? [
-                { label: 'Sender', value: `${user?.username} (${user?.id})` },
-                { label: 'Receiver', value: `${verifiedReceiver.fullName} (${verifiedReceiver.username})` },
-                { label: 'Virtual Amount', value: Number(amount || 0).toLocaleString() },
-                { label: 'Remaining Balance After', value: Math.max(0, availableBalance - Number(amount || 0)).toLocaleString() },
-                { label: 'Remarks', value: remarks.trim() || 'Virtual credit transfer' },
-              ]
-            : []
-        }
-        onConfirm={handleExecuteTransfer}
-        onClose={() => setConfirmOpen(false)}
-      />
+  if (accountLoading && !valid) return <div className="p-3">Loading account...</div>;
+  if (!valid) return <SignInRequiredCard title="Fund Transfer" />;
+  return <div className="ex-acc-wrap">
+    <div className="ex-md-section-bar d-flex justify-content-between"><span>Fund Transfer (D2D)</span><Link className="text-white" to="/transfer-history">View Transfer History</Link></div>
+    <div className="bg-white border p-3">
+      <form noValidate onSubmit={transfer}><div className="row g-3">
+        <div className="col-6"><label className="form-label">Receiver ID</label><input className="form-control" value={receiver} onChange={e => setReceiver(e.target.value)} placeholder="Enter receiver ID" disabled={submitting} /><div className="small mt-1" style={{color: receiverInfo?.error ? "#b42318" : "#198754"}}>{receiverInfo?.error || (receiverInfo?.name ? `Receiver Name: ${receiverInfo.name}` : receiver.trim() ? "Checking receiver..." : "")}</div></div>
+        <div className="col-6"><label className="form-label">Transfer Amount</label><input className="form-control" type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter transfer amount" disabled={submitting} /></div>
+        <div className="col-12"><button type="submit" className="btn btn-primary btn-sm" style={{backgroundColor:'#12618c', borderColor:'#12618c', display:'inline-flex', alignItems:'center', justifyContent:'center', gap:8, padding:'10px 18px', whiteSpace:'nowrap', width:'auto', minWidth:150, cursor:submitting?'not-allowed':'pointer'}} disabled={submitting}>{submitting ? <><span className="spinner-border spinner-border-sm" aria-hidden="true" /><span>Processing...</span></> : <><FiSend style={{flexShrink:0}} size={16} /><span>Transfer Fund</span></>}</button></div>
+      </div></form>
     </div>
-  );
+    <WalletReportTable regno={regno} report={report} loading={loading} error={reportError} reload={reload} />
+  </div>;
 }
 
-/* ============================================================================
-   2. NORMAL USER TRANSFER HISTORY (/transfer-history)
-   ============================================================================ */
 export function UserTransferHistoryPage() {
-  const { user, isAuthenticated } = useAuth();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const [direction, setDirection] = useState('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
-
-  const fetchHistory = useCallback(async () => {
-    if (!isAuthenticated) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const { data } = await apiClient.get('/wallet/transfers', {
-        params: { search, direction, dateFrom, dateTo, page, limit: 15 },
-      });
-      if (data?.ok) {
-        setItems(data.items || []);
-        setTotalPages(data.totalPages || 1);
-        setTotal(data.total || 0);
-      }
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Failed to load transfer history.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [isAuthenticated, search, direction, dateFrom, dateTo, page]);
-
-  useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
-
-  if (!isAuthenticated) {
-    return <SignInRequiredCard title="Transfer History" />;
-  }
-
-  function handleExportCsv() {
-    downloadCsv(
-      `sportzone-transfers-${user.username}`,
-      ['Transfer ID', 'Date', 'Sender', 'Receiver', 'Direction', 'Virtual Amount', 'Status', 'Remarks'],
-      items.map((t) => [
-        t.id,
-        formatDateTimeShort(t.createdAt),
-        t.senderUsername,
-        t.receiverUsername,
-        t.senderId === user.id ? 'Sent' : 'Received',
-        t.amount,
-        t.status,
-        t.remarks,
-      ])
-    );
-  }
-
-  return (
-    <div className="ex-acc-wrap">
-      <div className="ex-md-section-bar d-flex align-items-center justify-content-between">
-        <span>My Transfer History ({total})</span>
-        <Link to="/fund-transfer" className="text-white small text-decoration-underline">
-          New Transfer
-        </Link>
-      </div>
-
-      <div className="ex-acc-toolbar">
-        <div className="d-flex flex-wrap align-items-center gap-2">
-          <div className="input-group input-group-sm" style={{ width: 220 }}>
-            <span className="input-group-text bg-white">
-              <FiSearch size={13} />
-            </span>
-            <input
-              type="text"
-              className="form-control"
-              placeholder="Search ID, user, remark..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-          <select
-            className="form-select form-select-sm"
-            style={{ width: 135 }}
-            value={direction}
-            onChange={(e) => {
-              setDirection(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="all">All Transfers</option>
-            <option value="sent">Sent</option>
-            <option value="received">Received</option>
-          </select>
-          <input
-            type="date"
-            className="form-control form-control-sm"
-            style={{ width: 140 }}
-            value={dateFrom}
-            onChange={(e) => {
-              setDateFrom(e.target.value);
-              setPage(1);
-            }}
-          />
-          <input
-            type="date"
-            className="form-control form-control-sm"
-            style={{ width: 140 }}
-            value={dateTo}
-            onChange={(e) => {
-              setDateTo(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-
-        <div className="d-flex gap-2">
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={fetchHistory}>
-            <FiRefreshCw size={13} />
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-outline-primary fw-semibold"
-            style={{ borderColor: '#12618c', color: '#12618c' }}
-            disabled={items.length === 0}
-            onClick={handleExportCsv}
-          >
-            <FiDownload size={13} className="me-1" />
-            Export CSV
-          </button>
-        </div>
-      </div>
-
-      {error && <div className="alert alert-danger py-2 px-3 small mb-2 rounded-0">{error}</div>}
-
-      <div className="table-responsive">
-        <table className="ex-acc-table">
-          <thead>
-            <tr>
-              <th>Transfer ID</th>
-              <th>Date &amp; Time</th>
-              <th>Sender</th>
-              <th>Receiver</th>
-              <th className="text-center">Type</th>
-              <th className="text-end">Amount</th>
-              <th className="text-end">Updated Balance</th>
-              <th className="text-center">Status</th>
-              <th>Remarks</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={9} className="text-center py-4 text-secondary">
-                  Loading transfer history...
-                </td>
-              </tr>
-            ) : items.length === 0 ? (
-              <tr>
-                <td colSpan={9} className="text-center py-4 text-secondary">
-                  No virtual credit transfers recorded for your account yet.
-                </td>
-              </tr>
-            ) : (
-              items.map((t) => {
-                const isSent = t.senderId === user.id;
-                const updatedBal = isSent ? t.senderClosingBalance : t.receiverClosingBalance;
-                return (
-                  <tr key={t.id}>
-                    <td className="font-monospace small">{t.id}</td>
-                    <td className="text-nowrap">{formatDateTimeShort(t.createdAt)}</td>
-                    <td>{t.senderUsername}</td>
-                    <td>{t.receiverUsername}</td>
-                    <td className="text-center fw-semibold">
-                      <span className={isSent ? 'text-danger' : 'text-success'}>
-                        {isSent ? 'Sent' : 'Received'}
-                      </span>
-                    </td>
-                    <td className={`text-end fw-bold ${isSent ? 'text-danger' : 'text-success'}`}>
-                      {isSent ? `-${t.amount.toLocaleString()}` : `+${t.amount.toLocaleString()}`}
-                    </td>
-                    <td className="text-end fw-semibold">{Number(updatedBal).toLocaleString()}</td>
-                    <td className="text-center text-capitalize">{t.status}</td>
-                    <td>{t.remarks}</td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {totalPages > 1 && (
-        <div className="d-flex justify-content-between align-items-center p-2 bg-white border border-top-0 small">
-          <span className="text-secondary">
-            Page {page} of {totalPages}
-          </span>
-          <div className="d-flex gap-2">
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+  const { regno, loading: accountLoading, valid } = useWalletAccount();
+  const state = useWalletReport(regno, valid && !accountLoading);
+  if (accountLoading) return <div className="p-3">Loading account...</div>;
+  if (!valid) return <SignInRequiredCard title="Transfer History" />;
+  return <WalletReportTable regno={regno} {...state} />;
 }
 
-/* ============================================================================
-   3. NORMAL USER CHANGE PASSWORD (/change-password)
-   ============================================================================ */
+function WalletReportTable({regno, report, loading, error}) {
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const rows = (report?.walletData || []).filter(t => [t.ACID,t.Remark,t.transType,t.dt].join(' ').toLowerCase().includes(search.toLowerCase())).sort((a,b) => String(b.TransDate).localeCompare(String(a.TransDate)));
+  const pages = Math.max(1, Math.ceil(rows.length/15));
+  const current = Math.min(page,pages);
+  const visible = rows.slice((current-1)*15,current*15);
+  return <div className="ex-acc-wrap mt-3">
+    <div className="ex-md-section-bar d-flex justify-content-between"><span>Wallet Report ({rows.length})</span></div>
+    <div className="ex-acc-toolbar d-flex flex-wrap gap-2 align-items-center justify-content-between">
+      <input className="form-control form-control-sm" style={{width:220}} placeholder="Search transactions" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} />
+      <button type="button" className="btn btn-sm btn-outline-primary" disabled={!rows.length} onClick={()=>downloadCsv(`wallet-report-${regno}`,['ID','Date','Type','Credit','Debit','Remarks'],rows.map(t=>[t.ACID,t.dt,t.transType,t.credit,t.debit,String(t.Remark||'').replace(/^[=+@\-\t\r]/,"'$&")]))}><FiDownload /> Export CSV</button>
+    </div>
+    {error && <div className="alert alert-danger">{error}</div>}
+    <div className="table-responsive"><table className="ex-acc-table"><thead><tr>{['SR No','ID','Date','Type','Credit','Debit','Remarks'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+      {loading ? <tr><td colSpan={7}>Loading report...</td></tr> : !visible.length ? <tr><td colSpan={7}>{error ? 'Report unavailable' : 'No transactions found'}</td></tr> : visible.map((t,i)=><tr key={`${t.ACID}-${i}`}><td>{(current-1)*15+i+1}</td><td>{t.ACID}</td><td>{t.dt}</td><td>{t.transType}</td><td className="text-success">{money(t.credit ?? 0)}</td><td className="text-danger">{money(t.debit ?? 0)}</td><td>{t.Remark || '-'}</td></tr>)}
+    </tbody></table></div>
+    <div className="d-flex justify-content-between p-2"><span>Page {current} of {pages}</span><div className="d-flex gap-2"><button className="btn btn-sm btn-outline-secondary" disabled={current<=1} onClick={()=>setPage(current-1)}>Previous</button><button className="btn btn-sm btn-outline-secondary" disabled={current>=pages} onClick={()=>setPage(current+1)}>Next</button></div></div>
+  </div>;
+}
+
 export function UserChangePasswordPage() {
-  const { user, isAuthenticated, updateUserState } = useAuth();
+  // const { user, isAuthenticated, updateUserState } = useAuth();
   const [mode, setMode] = useState('login');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
 
   if (!isAuthenticated) {
     return <SignInRequiredCard title="Change Password" />;
@@ -619,10 +199,12 @@ export function UserChangePasswordPage() {
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setError('');
-    setSuccess('');
+    if (!currentPassword || newPassword.length < (mode === 'transaction' ? 4 : 6)) {
+      toast.error('Please enter a valid current and new password.');
+      return;
+    }
     if (newPassword !== confirmPassword) {
-      setError('New password and confirmation do not match.');
+      toast.error('New password and confirmation do not match.');
       return;
     }
     setSaving(true);
@@ -634,14 +216,16 @@ export function UserChangePasswordPage() {
         confirmPassword,
       });
       if (data?.ok) {
-        setSuccess(data.message || 'Password updated successfully.');
+        toast.success(data.message || 'Password updated successfully.');
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
         if (data.user) updateUserState(data.user);
+      } else {
+        toast.error(data?.message || 'Unable to update password.');
       }
     } catch (err) {
-      setError(getApiErrorMessage(err, 'Unable to update password.'));
+      toast.error(getApiErrorMessage(err, 'Unable to update password.'));
     } finally {
       setSaving(false);
     }
@@ -658,9 +242,7 @@ export function UserChangePasswordPage() {
             style={mode === 'login' ? { backgroundColor: '#12618c', borderColor: '#12618c' } : undefined}
             onClick={() => {
               setMode('login');
-              setError('');
-              setSuccess('');
-            }}
+                                }}
           >
             Login Password
           </button>
@@ -670,18 +252,14 @@ export function UserChangePasswordPage() {
             style={mode === 'transaction' ? { backgroundColor: '#12618c', borderColor: '#12618c' } : undefined}
             onClick={() => {
               setMode('transaction');
-              setError('');
-              setSuccess('');
-            }}
+                                }}
           >
             Transaction Password {user?.hasTransactionPassword ? '(Active)' : '(Not Set)'}
           </button>
         </div>
 
-        {error && <div className="alert alert-danger py-2 px-3 small">{error}</div>}
-        {success && <div className="alert alert-success py-2 px-3 small">{success}</div>}
 
-        <form onSubmit={handleSubmit} style={{ maxWidth: 460 }} className="d-flex flex-column gap-3">
+        <form noValidate onSubmit={handleSubmit} style={{ maxWidth: 460 }} className="d-flex flex-column gap-3">
           <div>
             <label className="form-label small fw-semibold text-dark">
               {mode === 'transaction' && !user?.hasTransactionPassword
@@ -729,7 +307,7 @@ export function UserChangePasswordPage() {
               style={{ backgroundColor: '#12618c', borderColor: '#12618c' }}
               disabled={saving}
             >
-              <FiKey size={14} className="me-1" />
+              {saving ? <span className="spinner-border spinner-border-sm me-1" aria-hidden="true" /> : <FiKey size={14} className="me-1" />}
               {saving ? 'Updating...' : 'Save Password'}
             </button>
           </div>

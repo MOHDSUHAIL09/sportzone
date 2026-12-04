@@ -261,7 +261,6 @@ select:focus-visible {
 .sz-main {
   flex: 1;
   min-width: 0;
-  padding: 1.75rem 0rem 3.5rem;
   max-width: 1440px;
 }
 
@@ -772,9 +771,6 @@ select:focus-visible {
   }
   .sz-topnav {
     display: none;
-  }
-  .sz-main {
-    padding: 1.25rem 0rem 3rem;
   }
   .sz-topbar {
     padding: 0 1rem;
@@ -1463,7 +1459,6 @@ select:focus-visible {
   flex: 1;
   min-width: 0;
   max-width: none;
-  padding: 1.5rem 0rem 3.5rem;
 }
 
 .ex-main-exchange {
@@ -1604,9 +1599,9 @@ select:focus-visible {
   .ex-blue-nav-item {
     font-size: 12.5px;
   }
-  .ex-main {
+  /* .ex-main {
     padding: 0rem 0rem 3rem;
-  }
+  } */
 }
 
 /* ============================================================================

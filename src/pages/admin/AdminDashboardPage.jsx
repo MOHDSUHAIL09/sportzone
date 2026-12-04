@@ -17,7 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../services/apiClient';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 import RegistrationAreaChart from '../../components/admin/RegistrationAreaChart';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
@@ -64,7 +64,7 @@ function StatCardWave({ tone, id }) {
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
-  const { user, isSuperAdmin, refreshMe } = useAuth();
+  // const { user, isSuperAdmin, refreshMe } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

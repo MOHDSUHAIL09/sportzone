@@ -34,11 +34,10 @@ const QUICK_SPORTS = [
 
 export default function TopHeader({ onToggleMobileSidebar }) {
   const { state } = useArena();
-  const { user, userData, logoutUser } = useUser();
+  const {  userData, logoutUser } = useUser();
   const navigate = useNavigate();
 
-  const displayedBalance = Number(userData?.Virtual_Wallet);
-
+  
   const [demoOpen, setDemoOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -245,7 +244,7 @@ export default function TopHeader({ onToggleMobileSidebar }) {
           <div className="ex-header-bal-demo">
             <div className="ex-balance-line ex-bal-line-top">
               <span className="ex-balance-label">Balance:</span>
-              <strong className="ex-balance-value">{userData?.Virtual_Wallet != null && Number.isFinite(displayedBalance) ? Math.round(displayedBalance) : "—"}</strong>
+              <strong className="ex-balance-value">{userData?.TopupWallet}</strong>
             </div>
 
             <div className="ex-bal-line-bottom">
@@ -265,7 +264,7 @@ export default function TopHeader({ onToggleMobileSidebar }) {
                   aria-expanded={demoOpen}
                   aria-haspopup="menu"
                 >
-                  <span>{userData?.loginid || user?.loginId || user?.name || 'User'}</span>
+                  <span>{userData?.loginid}</span>
                   <FiChevronDown
                     size={15}
                     strokeWidth={2.5}
@@ -409,9 +408,6 @@ export default function TopHeader({ onToggleMobileSidebar }) {
                     }}
                   >
                     <span className="ex-search-res-tag">MATCH</span>
-                    <span className="ex-search-res-label">
-                      {getTeamDisplayName(fx.home)} v {getTeamDisplayName(fx.away)}
-                    </span>
                   </Link>
                 ))}
                 {inlineResults.sports.map((sp) => (

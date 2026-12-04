@@ -1,10 +1,10 @@
 import React from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { FiArrowLeft, FiLock } from 'react-icons/fi';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 
 export default function AdminRouteGuard({ children }) {
-  const { loading, isAuthenticated, isAdmin, user } = useAuth();
+  // const { loading, isAuthenticated, isAdmin, user } = useAuth();
 
   if (loading) {
     return (

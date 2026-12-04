@@ -9,24 +9,112 @@ export const BettingBoard = ({
 }) => {
   const handlePick = (choice) => {
     if (isLocked) return;
+
     sound.playClick();
     onSelectBet(choice);
   };
 
-  const showCountdownCards = secondsRemaining <= 5 && secondsRemaining > 0;
+  const showCountdownCards =
+    secondsRemaining <= 5 && secondsRemaining > 0;
+
+  const buttonStyle = {
+    width: '100%',
+    height: '32px',
+    minWidth: 0,
+    padding: '0 8px',
+    border: 'none',
+    borderRadius: '7px',
+    color: '#ffffff',
+    fontSize: '12px',
+    fontWeight: 700,
+    lineHeight: 'normal',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '3px',
+    boxSizing: 'border-box',
+    cursor: isLocked ? 'not-allowed' : 'pointer',
+    opacity: isLocked ? 0.5 : 1,
+    transition: 'all 0.15s ease',
+  };
+
+  const multiplierStyle = {
+    background: 'rgba(255,255,255,0.20)',
+    padding: '2px 5px',
+    borderRadius: '4px',
+    fontSize: '10px',
+    fontWeight: 700,
+    lineHeight: '14px',
+    whiteSpace: 'nowrap',
+  };
+
+  const countdownStyle = {
+    width: 'clamp(55px, 20vw, 76px)',
+    height: '110px',
+    background: '#198a54',
+    borderRadius: '12px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#ffffff',
+    fontSize: '72px',
+    fontWeight: 900,
+    lineHeight: 1,
+    fontFamily: 'Inter, Arial, sans-serif',
+    boxShadow: '0 5px 15px rgba(0,0,0,0.2)',
+  };
 
   return (
-    <div className="px-3 mt-3">
-      <div className="relative bg-white rounded-2xl shadow-sm border border-gray-100 p-3.5 space-y-4 overflow-hidden">
-        {/* Giant Green In-Board Countdown Cards */}
+    <div
+      style={{
+        width: '100%',
+        padding: '0 10px',
+        marginTop: '3px',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div
+        style={{
+          position: 'relative',
+          background: '#e6e6e6',
+          borderRadius: '12px',
+          padding: '9px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '9px',
+          overflow: 'hidden',
+          boxSizing: 'border-box',
+          boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
+        }}
+      >
+        {/* Countdown Overlay */}
         {showCountdownCards && (
-          <div className="absolute inset-0 z-30 bg-black/60 backdrop-blur-[1px] rounded-2xl flex items-center justify-center p-3 animate-in fade-in duration-100">
-            <div className="flex items-center justify-center gap-3.5 select-none">
-              <div className="w-24 sm:w-28 h-40 sm:h-44 bg-[#198a54] rounded-2xl flex items-center justify-center text-white text-8xl sm:text-9xl font-black font-['Inter',-apple-system,BlinkMacSystemFont,sans-serif] shadow-xl tracking-tight leading-none">
-                0
-              </div>
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 30,
+              background: 'rgba(0,0,0,0.60)',
+              backdropFilter: 'blur(1px)',
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '10px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                userSelect: 'none',
+              }}
+            >
+              <div style={countdownStyle}>0</div>
 
-              <div className="w-24 sm:w-28 h-40 sm:h-44 bg-[#198a54] rounded-2xl flex items-center justify-center text-white text-8xl sm:text-9xl font-black font-['Inter',-apple-system,BlinkMacSystemFont,sans-serif] shadow-xl tracking-tight leading-none transition-transform">
+              <div style={countdownStyle}>
                 {secondsRemaining}
               </div>
             </div>
@@ -34,8 +122,17 @@ export const BettingBoard = ({
         )}
 
         {/* Colors Row */}
-        <div className="grid grid-cols-3 gap-2.5">
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: '6px',
+            width: '100%',
+          }}
+        >
+          {/* Green Button */}
           <button
+            type="button"
             disabled={isLocked}
             onClick={() =>
               handlePick({
@@ -45,15 +142,18 @@ export const BettingBoard = ({
                 multiplier: 2,
               })
             }
-            className={`py-2 px-3 rounded-lg bg-[#00b977] hover:bg-[#00a86b] active:scale-95 text-white font-bold flex items-center justify-between shadow-xs transition-all cursor-pointer ${
-              isLocked ? 'opacity-50 cursor-not-allowed' : ''
-            }`}
+            style={{
+              ...buttonStyle,
+              background: '#00b977',
+            }}
           >
-            <span className="text-sm">Green</span>
-            <span className="text-xs bg-white/20 px-1.5 py-0.5 rounded-sm">2X</span>
+            <span>Green</span>
+            <span style={multiplierStyle}>2X</span>
           </button>
 
+          {/* Violet Button */}
           <button
+            type="button"
             disabled={isLocked}
             onClick={() =>
               handlePick({
@@ -63,15 +163,18 @@ export const BettingBoard = ({
                 multiplier: 4.5,
               })
             }
-            className={`py-2 px-3 rounded-lg bg-[#b245f7] hover:bg-[#a232ea] active:scale-95 text-white font-bold flex items-center justify-between shadow-xs transition-all cursor-pointer ${
-              isLocked ? 'opacity-50 cursor-not-allowed' : ''
-            }`}
+            style={{
+              ...buttonStyle,
+              background: '#b245f7',
+            }}
           >
-            <span className="text-sm">Violet</span>
-            <span className="text-xs bg-white/20 px-1.5 py-0.5 rounded-sm">4.5X</span>
+            <span>Violet</span>
+            <span style={multiplierStyle}>4.5X</span>
           </button>
 
+          {/* Red Button */}
           <button
+            type="button"
             disabled={isLocked}
             onClick={() =>
               handlePick({
@@ -81,48 +184,108 @@ export const BettingBoard = ({
                 multiplier: 2,
               })
             }
-            className={`py-2 px-3 rounded-lg bg-[#fe4949] hover:bg-[#e83b3b] active:scale-95 text-white font-bold flex items-center justify-between shadow-xs transition-all cursor-pointer ${
-              isLocked ? 'opacity-50 cursor-not-allowed' : ''
-            }`}
+            style={{
+              ...buttonStyle,
+              background: '#fe4949',
+            }}
           >
-            <span className="text-sm">Red</span>
-            <span className="text-xs bg-white/20 px-1.5 py-0.5 rounded-sm">2X</span>
+            <span>Red</span>
+            <span style={multiplierStyle}>2X</span>
           </button>
         </div>
 
-        {/* Number Balls Grid (0 to 9) */}
-        <div className="bg-[#f6f7f9] p-0 rounded-2xl grid grid-cols-5 gap-y-3 gap-x-1.5 border border-gray-100/70">
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
-            return (
-              <div key={num} className="flex flex-col items-center">
-                <button 
-                  disabled={isLocked}
-                  onClick={() =>
-                    handlePick({
-                      type: 'number',
-                      value: String(num),
-                      label: `Number ${num}`,
-                      multiplier: 9,
-                    })
-                  }
-                  className={`transition-transform active:scale-95 cursor-pointer p-0.5 rounded-full ${
-                    isLocked ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105'
-                  }`}
-                  title={`Bet on Number ${num} (9X)`}
-                >
-                  <LotteryBall number={num} size={54} />
-                </button>
-                <span className="text-[12px] text-gray-500 font-normal tracking-tight mt-0.5">
-                  9X
-                </span>
-              </div>
-            );
-          })}
+        {/* Number Balls Grid */}
+        <div
+          style={{
+            background: '#f6f7f9',
+            padding: '6px 4px',
+            borderRadius: '10px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+            columnGap: '4px',
+            rowGap: '5px',
+            width: '100%',
+            boxSizing: 'border-box',
+          }}
+        >
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
+            <div
+              key={num}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '1px',
+                minWidth: 0,
+              }}
+            >
+              <button
+                type="button"
+                disabled={isLocked}
+                onClick={() =>
+                  handlePick({
+                    type: 'number',
+                    value: String(num),
+                    label: `Number ${num}`,
+                    multiplier: 9,
+                  })
+                }
+                title={`Bet on Number ${num} (9X)`}
+                className="transition-transform active:scale-95"
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  minWidth: 0,
+                  padding: 0,
+                  margin: 0,
+                  border: 'none',
+                  borderRadius: '50%',
+                  background: 'transparent',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: isLocked
+                    ? 'not-allowed'
+                    : 'pointer',
+                  opacity: isLocked ? 0.5 : 1,
+                  boxSizing: 'border-box',
+                  lineHeight: 0,
+                }}
+              >
+                <LotteryBall
+                  number={num}
+                  size={38}
+                />
+              </button>
+
+              <span
+                style={{
+                  fontSize: '10px',
+                  lineHeight: '13px',
+                  fontWeight: 400,
+                  color: '#6b7280',
+                }}
+              >
+                9X
+              </span>
+            </div>
+          ))}
         </div>
 
-        {/* Big / Small Dual Button */}
-        <div className="grid grid-cols-2 rounded-full overflow-hidden shadow-xs">
+        {/* Big / Small Buttons */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+            width: '100%',
+            borderRadius: '25px',
+            overflow: 'hidden',
+          }}
+        >
+          {/* Big Button */}
           <button
+            type="button"
             disabled={isLocked}
             onClick={() =>
               handlePick({
@@ -132,15 +295,30 @@ export const BettingBoard = ({
                 multiplier: 2,
               })
             }
-            className={`py-2.5 px-4 bg-gradient-to-r from-[#ff9900] to-[#ffa826] hover:from-[#f08f00] hover:to-[#f09f20] active:scale-98 text-white font-extrabold flex items-center justify-between transition cursor-pointer ${
-              isLocked ? 'opacity-50 cursor-not-allowed' : ''
-            }`}
+            style={{
+              ...buttonStyle,
+              height: '33px',
+              padding: '0 12px',
+              borderRadius: '25px 0 0 25px',
+              background:
+                'linear-gradient(to right, #ff9900, #ffa826)',
+            }}
           >
-            <span className="text-sm tracking-wide">Big</span>
-            <span className="text-xs bg-white/20 px-2 py-0.5 rounded-full font-bold">2X</span>
+            <span>Big</span>
+
+            <span
+              style={{
+                ...multiplierStyle,
+                borderRadius: '20px',
+              }}
+            >
+              2X
+            </span>
           </button>
 
+          {/* Small Button */}
           <button
+            type="button"
             disabled={isLocked}
             onClick={() =>
               handlePick({
@@ -150,12 +328,25 @@ export const BettingBoard = ({
                 multiplier: 2,
               })
             }
-            className={`py-2.5 px-4 bg-gradient-to-r from-[#59a7ff] to-[#4596fa] hover:from-[#479bf2] hover:to-[#3688ed] active:scale-98 text-white font-extrabold flex items-center justify-between transition cursor-pointer ${
-              isLocked ? 'opacity-50 cursor-not-allowed' : ''
-            }`}
+            style={{
+              ...buttonStyle,
+              height: '33px',
+              padding: '0 12px',
+              borderRadius: '0 25px 25px 0',
+              background:
+                'linear-gradient(to right, #59a7ff, #4596fa)',
+            }}
           >
-            <span className="text-sm tracking-wide">Small</span>
-            <span className="text-xs bg-white/20 px-2 py-0.5 rounded-full font-bold">2X</span>
+            <span>Small</span>
+
+            <span
+              style={{
+                ...multiplierStyle,
+                borderRadius: '20px',
+              }}
+            >
+              2X
+            </span>
           </button>
         </div>
       </div>

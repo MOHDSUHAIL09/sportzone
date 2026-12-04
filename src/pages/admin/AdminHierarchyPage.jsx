@@ -10,7 +10,7 @@ import {
   FiUsers,
 } from 'react-icons/fi';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 import { downloadCsv } from '../../utils/csvExport';
 
@@ -19,7 +19,7 @@ function formatNum(n) {
 }
 
 export default function AdminHierarchyPage() {
-  const { isSuperAdmin } = useAuth();
+  // const { isSuperAdmin } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

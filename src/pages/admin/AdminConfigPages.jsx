@@ -12,7 +12,7 @@ import {
 } from 'react-icons/fi';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 import { useArena } from '../../context/ArenaContext';
 import { formatDateTimeShort } from '../../utils/formatters';
 
@@ -20,7 +20,7 @@ import { formatDateTimeShort } from '../../utils/formatters';
    1. SIMULATED WITHDRAWAL SETTINGS (/admin/withdrawal-settings)
    ============================================================================ */
 export function AdminWithdrawalSettingsPage() {
-  const { refreshMe } = useAuth();
+  // const { refreshMe } = useAuth();
   const [settings, setSettings] = useState(null);
   const [requests, setRequests] = useState([]);
   const [users, setUsers] = useState([]);

@@ -61,28 +61,17 @@ export default function Layout({ children }) {
 
             {/* Clean Minimal Footer */}
             <footer
-              className={`mt-4 pt-3 pb-2 px-2 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3 small ${
+              className={`d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3 small ${
                 isExchangeSurface ? 'ex-footer-light' : 'sz-muted'
               }`}
               style={{
                 borderTop: isExchangeSurface ? '1px solid #d9d9d9' : '1px solid var(--sz-border)',
               }}
             >
-              <div>
-                <strong className={isExchangeSurface ? 'text-dark' : 'text-white'}>SPORTZONE</strong> · Powered by live SportsAPI v2 data · Demo
-                virtual coins stored locally in browser storage.
-              </div>
-              <div className="d-flex flex-wrap gap-3">
-                <Link to="/sports" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>All Sports</Link>
-                <Link to="/leagues" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>Leagues</Link>
-                <Link to="/arena" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>Arena</Link>
-                {/* <Link to="/dashboard" className={`text-decoration-none ${isExchangeSurface ? 'ex-footer-light-link' : 'sz-muted'}`}>Dashboard</Link> */}
-              </div>
             </footer>
           </main>
         </div>
       </div>
-
       {/* Mobile Collapsible Sidebar Drawer */}
       {mobileOpen && (
         <>

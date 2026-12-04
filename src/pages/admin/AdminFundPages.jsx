@@ -3,13 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import { FiCheckCircle, FiDollarSign, FiRefreshCw, FiSend, FiUserCheck } from 'react-icons/fi';
 import apiClient, { generateIdempotencyKey, getApiErrorMessage } from '../../services/apiClient';
 import AdminConfirmDialog from '../../components/admin/AdminConfirmDialog';
-import { useAuth } from '../../context/AuthContext';
+// import { useAuth } from '../../context/AuthContext';
 
 /* ============================================================================
    1. ADMIN FUND MANAGEMENT (/admin/fund-management)
    ============================================================================ */
 export function AdminFundManagementPage() {
-  const { refreshMe } = useAuth();
+  // const { refreshMe } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [userSearch, setUserSearch] = useState('');

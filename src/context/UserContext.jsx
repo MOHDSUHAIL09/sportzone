@@ -1,573 +1,202 @@
-
-import React, {
-  createContext,
-  useState,
-  useEffect,
-  useContext,
-  useCallback,
-  useRef,
-} from "react";
-
+import { createContext, useState, useEffect, useContext, useCallback, useRef } from "react";
 import apiClient from "../api/apiClient";
 
-const UserContext = createContext(undefined);
-
-// ================= SESSION HELPERS =================
-
-const getStoredUser = () => {
-  try {
-    const savedUser = sessionStorage.getItem("user");
-
-    const parsedUser = savedUser
-      ? JSON.parse(savedUser)
-      : null;
-
-    const regno =
-      parsedUser?.regno ??
-      parsedUser?.regNo ??
-      parsedUser?.Regno ??
-      parsedUser?.RegNo ??
-      sessionStorage.getItem("Regno") ??
-      sessionStorage.getItem("regno");
-
-    const isLoggedIn =
-      sessionStorage.getItem("isLoggedIn") === "true";
-
-    if (
-      !isLoggedIn ||
-      !regno ||
-      ["null", "undefined"].includes(String(regno))
-    ) {
-      return null;
-    }
-
-    return {
-      regno,
-      Regno: regno,
-      loginId:
-        parsedUser?.loginId ||
-        sessionStorage.getItem("loginId") ||
-        "",
-      name:
-        parsedUser?.name ||
-        sessionStorage.getItem("NameAppearOnCheque") ||
-        "",
-    };
-
-  } catch {
-    return null;
-  }
+const UserContext = createContext();
+const normalizeRegno = (value) => {
+  const regno = String(value ?? "").trim();
+  return regno && !["0", "null", "undefined"].includes(regno.toLowerCase()) ? regno : null;
 };
-
-// ================= USER PROVIDER =================
+const readRegno = () => normalizeRegno(sessionStorage.getItem("Regno"));
 
 export const UserProvider = ({ children }) => {
-
-  const [user, setUser] = useState(getStoredUser);
-
   const [userData, setUserData] = useState(null);
   const [stakeData, setStakeData] = useState(null);
   const [payoutData, setPayoutData] = useState(null);
-
-  const [loading, setLoading] = useState(
-    () => Boolean(getStoredUser())
-  );
-
+  const [loading, setLoading] = useState(Boolean(readRegno()));
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(readRegno()));
   const [error, setError] = useState(null);
-
   const requestRef = useRef(null);
+  
 
-  const isLoggedIn = Boolean(user?.regno);
-
-  // ================= DASHBOARD FETCH =================
-
-  const fetchData = useCallback(async () => {
-
-    // Always read latest session
-    const currentUser = getStoredUser();
-
-    const regno = currentUser?.regno;
-
-    if (!regno) {
-      setUser(null);
-      setUserData(null);
-      setLoading(false);
-      return null;
-    }
-
-    // Cancel previous request
+  const fetchData = useCallback(async (force = false) => {
+    const regno = readRegno();
+    if (!regno) { setLoading(false); setIsAuthenticated(false); return null; }
     requestRef.current?.abort();
-
     const controller = new AbortController();
-
     requestRef.current = controller;
-
+    setIsRefreshing(force);
+    setLoading(!force);
+    setError(null);
     try {
-      setLoading(true);
-      setError(null);
-
-      const token = sessionStorage.getItem("token");
-
-      const res = await apiClient.get(
-        `/Dashboard/Dashboard/${encodeURIComponent(regno)}`,
-        {
-          signal: controller.signal,
-          headers: token
-            ? {
-                Authorization: `Bearer ${token}`,
-              }
-            : {},
-        }
-      );
-
-      if (String(res.data?.result).toLowerCase() !== "true" || !res.data?.response || typeof res.data.response !== "object" || Array.isArray(res.data.response)) {
-        throw new Error(
-          res.data?.message ||
-          "Unable to load dashboard data."
-        );
+      const response = await apiClient.get(`/Dashboard/Dashboard/${encodeURIComponent(regno)}`, {
+        signal: controller.signal,
+        withCredentials: false,
+        headers: { Accept: "*/*", "Content-Type": undefined },
+      });
+      const apiData = response.data?.response;
+      if (String(response.data?.result).toLowerCase() !== "true" || !apiData || typeof apiData !== "object" || Array.isArray(apiData)) {
+        throw new Error(response.data?.message || "Unable to load dashboard data.");
       }
-
-      const apiData = res.data.response;
-
-      if (String(apiData.regno) !== String(regno)) {
-        throw new Error("Dashboard registration number mismatch.");
-      }
-
-      // Prevent old requests from updating another user
-      if (
-        controller.signal.aborted ||
-        String(getStoredUser()?.regno) !== String(regno)
-      ) {
-        return null;
-      }
-
+      const returnedRegno = apiData.regno ?? apiData.Regno ?? apiData.regNo ?? apiData.RegNo;
+      if (returnedRegno != null && String(returnedRegno) !== regno) throw new Error("Dashboard registration number mismatch.");
+      if (controller.signal.aborted || readRegno() !== regno) return null;
       const newUserData = {
         ...apiData,
-
-        // ================= BASIC DETAILS =================
-
-        regno: apiData.regno ?? regno,
+        regno,
+        Regno: regno,
         name: apiData.fname,
-        me: apiData.loginid,
-        loginid: apiData.loginid,
-        MobileNo: apiData.mobile,
-        referral: apiData.introid,
-        kid: apiData.kid,
-        email: apiData.emailID,
-        directId: apiData.directid,
-
-        // ================= WALLET DETAILS =================
-
-        Depositfund: apiData.TopupWallet ?? null,
-        BotAmount: apiData.BotAmount ?? null,
-        totalWallet: apiData.totalWallet ?? null,
-        walletid: apiData.walletid,
-
-        LevelIncome: apiData.LevelIncome ?? null,
-        MatchingBonus: apiData.MatchingBonus ?? null,
-        IBIncome: apiData.IBIncome ?? null,
-        Reward: apiData.Reward ?? null,
-        RoyaltyIncome: apiData.RoyaltyIncome ?? null,
-        Remaining: apiData.Remaining ?? null,
-        withdrawal: apiData.withdrawal ?? null,
-
-        TradingPassiveIncome:
-          apiData.TradingPassiveIncome ?? null,
-
-        withdrawableBalance:
-          apiData.withdrawableBalance ?? null,
-
-        // ================= TEAM DETAILS =================
-
-        strongLeg: apiData.OtherLeg,
-        weakerLeg: apiData.PowerLeg,
-        leftCarry: apiData.leftCarry,
-        rightCarry: apiData.rightCarry,
-
-        LeftPerMonth: apiData.LeftPerMonth,
-        RightPerMonth: apiData.RightPerMonth,
-
-        LeftBusiness: apiData.LeftBusiness,
-        RightBusiness: apiData.RightBusiness,
-
-        topupdate: apiData.topupdate,
-
-        MiningTeamBusiness:
-          apiData.MiningTeamBusiness,
-
-        topupwallet: apiData.TopupWallet,
-
-        // ================= ACCOUNT STATUS =================
-
-        kycstatus: apiData.kycstatus,
-
-        userPayoutOnOff:
-          apiData.userPayoutOnOff,
-
-        teamIdPayoutOnOff:
-          apiData.teamIdPayoutOnOff,
-
-        payoutOnOffByAdmin:
-          apiData.payoutOnOffByAdmin,
-
-        // ================= SMART WALLET =================
-
-        Smart_Wallet: apiData.Smart_Wallet ?? null,
-        Working: apiData.WorkingWallet ?? null,
-        Invest: apiData.InvestAmount ?? null,
-        BotStatus: apiData.BotStatus ?? null,
-
-        Smart_Wallet_debit:
-          apiData.Smart_Wallet_debit,
-
-        // ================= BANK DETAILS =================
-
-        accountNo: apiData.accountNo,
-        ifsccode: apiData.ifsccode,
-        bankName: apiData.bankName,
-        upiNumber: apiData.upiNumber,
-
-        NameOnAccount:
-          apiData.NameOnAccount ?? null,
-
-        // ================= TEAM COUNT =================
-
-        teamcount: apiData.TeamCount,
-        activeteam: apiData.ActiveTeam,
-        inactiveteam: apiData.InactiveTeam,
-        totalteam: apiData.totalteam,
-
-        // ================= FUND DETAILS =================
-
-        VirtualFund: apiData.VirtualFund,
-        RealFund: apiData.RealFund,
-        Virtual_Wallet: apiData.Virtual_Wallet ?? null,
-
-        // ================= ADDRESS DETAILS =================
-
-        address: apiData.address,
-        oCity: apiData.oCity,
-        oState: apiData.oState,
-        pinCode: apiData.pinCode,
-        oCountry: apiData.oCountry,
+        fname: apiData.fname,
+          me: apiData.loginid,
+          loginid: apiData.loginid,
+          MobileNo: apiData.mobile,
+          email: apiData.emailID,
+          kid: apiData.kid,
+          Depositfund: apiData.TopupWallet || 0,
+          Invest: apiData.InvestAmount || 0,
+          WorkingWallet: apiData.WorkingWallet || 0,
+          TotalIncome: apiData.TotalIncome || 0,
+          withdrawal: apiData.withdrawal || 0,
+          TeamCount: apiData.TeamCount || 0,
+          ActiveTeam: apiData.ActiveTeam || 0,
+          InactiveTeam: apiData.InactiveTeam || 0,
+          DirectIncome: apiData.DirectIncome || 0,
+          LevelIncome: apiData.LevelIncome || 0,
+          miningRoi: apiData.miningRoi || 0,
+          Reward: apiData.Reward || 0,
+          AIBOTIncome: apiData.AIBOTIncome || 0,
+          CompoundingIncome: apiData.CompoundingIncome || 0,
+          SocialBonus: apiData.SocialBonus || 0,
+          SelfTrade: apiData.SelfTrade || 0,
+          Salary: apiData.Salary || 0,
+          SponsorIncome: apiData.SponsorIncome || 0,
+          inDirectIncome: apiData.inDirectIncome || 0,
+          CompoundingFund: apiData.CompoundingFund || 0,
+          Ranks: apiData.Ranks,
+          firstTopupDate: apiData.firstTopupDate,
+          capping: apiData.capping || 0,
+          IdStatus: apiData.IdStatus,
+          todayBusiness: apiData.todayBusiness || 0,
+          status: apiData.status || 0,
+          BonusBusiness: apiData.BonusBusiness || 0,
+          Criteria: apiData.Criteria || 0,
+          BonusStatus: apiData.BonusStatus,
+          TourEndDate: apiData.TourEndDate,
+          loginAttempt: apiData.loginAttempt || 0,
+          OpenLevel: apiData.OpenLevel || 0,
+          directId: apiData.directid || 0,
+          regDate: apiData.regDate,
+          totalbusiness: apiData.totalbusiness || 0,
+          Green: apiData.Green,
+          address: apiData.address,
+          LockedPeriod: apiData.LockedPeriod || 0,
+          introregno: apiData.introregno,
+          topupdate: apiData.topupdate,
+          AIBOTIncome_Today: apiData.AIBOTIncome_Today || 0,
+          CompoundingIncome_Today: apiData.CompoundingIncome_Today || 0,
+          LevelIncome_Today: apiData.LevelIncome_Today || 0,
+          SocialBonus_Today: apiData.SocialBonus_Today || 0,
+          SelfTrade_Today: apiData.SelfTrade_Today || 0,
+          TodayIncome: apiData.TodayIncome || 0,
+          introid: apiData.introid,
+          strongLeg: apiData.strongLeg || 0,
+          weakerLeg: apiData.weakerLeg || 0,
+          leftCarry: apiData.leftCarry || 0,
+          rightCarry: apiData.rightCarry || 0,
+          LeftPerMonth: apiData.LeftPerMonth || 0,
+          RightPerMonth: apiData.RightPerMonth || 0,
+          LeftBusiness: apiData.LeftBusiness || 0,
+          RightBusiness: apiData.RightBusiness || 0,
+          IBIncome: apiData.IBIncome || 0,
+          RoyaltyIncome: apiData.RoyaltyIncome || 0,
+          GlobalRoyaltyIncome: apiData.GlobalRoyaltyIncome || 0,
+          TradingPassiveIncome: apiData.TradingPassiveIncome || 0,
+          CoinRate: apiData.CoinRate || 0,
+          TotalAmountBuyToken: apiData.TotalAmountBuyToken || 0,
+          TotalTokenInWallet: apiData.TotalTokenInWallet || 0,
+          TokenStakeBonus: apiData.TokenStakeBonus,
+          tokenBonusOnUpgrade: apiData.tokenBonusOnUpgrade,
+          walletid: apiData.walletid,
+          TotalEarnTokenInWallet: apiData.TotalEarnTokenInWallet || 0,
+          NameAppearOncheque: apiData.NameAppearOncheque,
+          TokenAddress: apiData.tokenAddress || 0,
+          TradingLevelIncome: apiData.TradingLevelIncome || 0,
+          StakeIncome: apiData.StakeIncome,
+          StakedAmt: apiData.StakedAmt
       };
-
       setUserData(newUserData);
-
+      setIsAuthenticated(true);
       return newUserData;
-
     } catch (err) {
-
-      if (controller.signal.aborted) {
-        return null;
+      if (controller.signal.aborted || readRegno() !== regno) return null;
+      setError(err.response?.data?.message || err.message);
+      if (err.response?.status === 401 || err.response?.status === 403) {
+        setIsAuthenticated(false);
+        setUserData(null);
       }
-
-      const message =
-        err.response?.data?.message ||
-        err.message ||
-        "Unable to fetch user details.";
-
-      setError(
-        Array.isArray(message)
-          ? message.join(", ")
-          : String(message)
-      );
-
-      setUserData(null);
-
-      console.error(
-        "Dashboard Fetch Error:",
-        err.response?.status || err.message
-      );
-
       return null;
-
     } finally {
-
       if (requestRef.current === controller) {
         setLoading(false);
+        setIsRefreshing(false);
         requestRef.current = null;
       }
-
     }
-
   }, []);
 
-  // ================= LOGIN USER =================
-
-  const loginUser = useCallback((loginData, token) => {
-
-    const regno =
-      loginData?.regno ??
-      loginData?.regNo ??
-      loginData?.Regno ??
-      loginData?.RegNo;
-
-    if (
-      regno == null ||
-      String(regno).trim() === "" ||
-      ["null", "undefined"].includes(String(regno))
-    ) {
-      return {
-        success: false,
-        message: "Registration number not found.",
-      };
+  const loginUser = useCallback((data) => {
+    const regno = String(data?.regno ?? data?.Regno ?? data?.regNo ?? data?.RegNo ?? "").trim();
+    if (!regno || ["0", "null", "undefined"].includes(regno.toLowerCase())) return { success: false, message: "Registration number not found." };
+    try {
+      sessionStorage.setItem("Regno", regno);
+    } catch {
+      return { success: false, message: "Unable to save session." };
     }
-
-    const loginId =
-      loginData?.loginId ||
-      loginData?.loginid ||
-      "";
-
-    const name =
-      loginData?.NameAppearOnCheque ||
-      loginData?.nameAppearOnCheque ||
-      loginData?.fname ||
-      loginData?.name ||
-      "";
-
-    const sessionUser = {
-      regno,
-      Regno: regno,
-      loginId,
-      name,
-    };
-
-    // Clear previous user data
-    requestRef.current?.abort();
-
     setUserData(null);
     setStakeData(null);
     setPayoutData(null);
-    setError(null);
-    setLoading(true);
-
-    // Remove old cached financial data
-    sessionStorage.removeItem("userData");
-
-    // Store basic session details
-    sessionStorage.setItem(
-      "user",
-      JSON.stringify(sessionUser)
-    );
-
-    sessionStorage.setItem(
-      "Regno",
-      String(regno)
-    );
-
-    sessionStorage.setItem(
-      "regno",
-      String(regno)
-    );
-
-    sessionStorage.setItem(
-      "loginId",
-      loginId
-    );
-
-    sessionStorage.setItem(
-      "NameAppearOnCheque",
-      name
-    );
-
-    sessionStorage.setItem(
-      "isLoggedIn",
-      "true"
-    );
-
-    // Save actual API token
-    if (
-      typeof token === "string" &&
-      token.trim() &&
-      !["null", "undefined"].includes(token)
-    ) {
-      sessionStorage.setItem("token", token);
-    } else {
-      sessionStorage.removeItem("token");
-    }
-
-    // Remove demo session
-    sessionStorage.removeItem("isDemoSession");
-
-    sessionStorage.removeItem(
-      "sportzone_demo_session_v1"
-    );
-
-    // Update React context immediately
-    setUser(sessionUser);
-
-    return {
-      success: true,
-      user: sessionUser,
-    };
-
-  }, []);
-
-  // ================= LOGOUT USER =================
+    setIsAuthenticated(true);
+    fetchData();
+    return { success: true };
+  }, [fetchData]);
 
   const logoutUser = useCallback(() => {
-
     requestRef.current?.abort();
     requestRef.current = null;
-
-    const sessionKeys = [
-      "user",
-      "token",
-      "regno",
-      "Regno",
-      "loginId",
-      "NameAppearOnCheque",
-      "isLoggedIn",
-      "userData",
-      "isDemoSession",
-      "sportzone_demo_session_v1",
-    ];
-
-    sessionKeys.forEach((key) => {
-      sessionStorage.removeItem(key);
-    });
-
-    setUser(null);
+    ["Regno", "regno", "user", "userData", "loginId", "isLoggedIn", "token", "NameAppearOnCheque"].forEach(key => sessionStorage.removeItem(key));
     setUserData(null);
     setStakeData(null);
     setPayoutData(null);
+    setIsAuthenticated(false);
     setLoading(false);
+    setIsRefreshing(false);
     setError(null);
-
   }, []);
 
-  // ================= FORCE REFRESH =================
-
-  const forceRefresh = useCallback(async () => {
-
-    sessionStorage.removeItem("userData");
-
-    return await fetchData();
-
-  }, [fetchData]);
-
-  // ================= UPDATE USER DATA =================
-
-  const updateUserData = useCallback(async () => {
-
-    // Always reload confirmed data from server
-    return await fetchData();
-
-  }, [fetchData]);
-
-  // ================= REFRESH USER DATA =================
-
-  const refreshUserData = useCallback(async () => {
-
-    return await fetchData();
-
-  }, [fetchData]);
-
-  // ================= INVEST NOW =================
-
-  const investNow = async (reciveId, investAmount) => {
-
-    if (!userData) {
-      return {
-        success: false,
-        message: "User data not loaded.",
-      };
-    }
-
-    const amount = Number(investAmount);
-
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return {
-        success: false,
-        message: "Please enter a valid amount.",
-      };
-    }
-
-    // Actual investment API endpoint required.
-    // Never deduct wallet balance locally.
-
-    return {
-      success: false,
-      message: "Investment API is not configured.",
-    };
-
-  };
-
-  // ================= AUTO FETCH AFTER LOGIN =================
-
   useEffect(() => {
+    ["regno", "user", "userData", "loginId", "isLoggedIn", "token", "NameAppearOnCheque"].forEach(key => sessionStorage.removeItem(key));
+    fetchData();
+    return () => requestRef.current?.abort();
+  }, [fetchData]);
 
-    // Remove old cached user data
-    sessionStorage.removeItem("userData");
-
-    if (user?.regno) {
-      fetchData();
-    } else {
-      setLoading(false);
-    }
-
-    return () => {
-      requestRef.current?.abort();
-    };
-
-  }, [user, fetchData]);
-
-  // ================= CONTEXT PROVIDER =================
+  const refreshData = useCallback(() => fetchData(true), [fetchData]);
 
   return (
-    <UserContext.Provider
-      value={{
-
-        // User session
-        user,
-        userData,
-        isLoggedIn,
-        isAuthenticated: isLoggedIn,
-
-        // Other data
-        stakeData,
-        payoutData,
-        setStakeData,
-        setPayoutData,
-
-        // Authentication
-        loginUser,
-        logoutUser,
-
-        // Dashboard functions
-        fetchData,
-        refreshData: fetchData,
-        forceRefresh,
-        refreshUserData,
-        updateUserData,
-
-        // Investment
-        investNow,
-
-        // State
-        loading,
-        error,
-
-      }}
-    >
+    <UserContext.Provider value={{
+      userData,
+      // Compatibility alias for existing components; no separate user state.
+      user: userData,
+      stakeData, payoutData, setStakeData, setPayoutData,
+      loading, isRefreshing, error,
+      isAuthenticated, isLoggedIn: isAuthenticated,
+      loginUser, logoutUser, fetchData,
+      refreshData, refreshUserData: refreshData,
+      forceRefresh: refreshData, updateUserData: refreshData,
+    }}>
       {children}
     </UserContext.Provider>
   );
 };
 
-// ================= CUSTOM HOOK =================
-
-export const useUser = () => {
-
-  const context = useContext(UserContext);
-
-  if (!context) {
-    throw new Error(
-      "useUser must be used inside UserProvider."
-    );
-  }
-  return context;
-};
-
+export const useUser = () => useContext(UserContext);
 export default UserContext;
