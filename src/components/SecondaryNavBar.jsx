@@ -11,7 +11,7 @@ const NAV_ITEMS = [
   { label: 'BACCARAT', to: '/casino?cat=baccarat' },
   { label: '32 CARDS', to: '/casino?cat=32cards' },
   { label: 'TEENPATTI', to: '/casino?cat=teenpatti' },
-  { label: 'POKER', to: '/casino?cat=poker' },
+  { label: 'POKER', to: '/poker' },
   { label: 'LUCKY 7', to: '/casino?cat=lucky7' },
   { label: 'CRASH', to: '/aviator', isCrash: true },
 ];

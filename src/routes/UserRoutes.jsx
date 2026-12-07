@@ -23,6 +23,7 @@ import { UserChangePasswordPage, UserFundTransferPage, UserTransferHistoryPage }
 import { ColorProvider } from "../context/ColorContext";
 import Game from "../components/game/Game";
 import AviatorGame from "../pages/AviatorGame.jsx";
+import PokerGame from "../pages/Poker.jsx";
 
 function WebsiteSessionGuard({ children }) {
   const context = useUser();
@@ -57,6 +58,7 @@ export default function UserRoutes() {
           <Route path="/game" element={<ColorProvider><Game /></ColorProvider>} />
           {/* Aviator demo */}
           <Route path="/aviator" element={<AviatorGame />} />
+          <Route path="/poker" element={<PokerGame/>} />
           <Route path="/fixtures" element={<FixturesPage mode="fixtures" />} />
           <Route path="/results" element={<FixturesPage mode="results" />} />
           <Route path="/match/:id" element={<MatchDetailsPage />} />

@@ -52,7 +52,7 @@ export const UserProvider = ({ children }) => {
           MobileNo: apiData.mobile,
           email: apiData.emailID,
           kid: apiData.kid,
-          Depositfund: apiData.TopupWallet || 0,
+          TopupWallet: apiData.TopupWallet || 0,
           Invest: apiData.InvestAmount || 0,
           WorkingWallet: apiData.WorkingWallet || 0,
           TotalIncome: apiData.TotalIncome || 0,
