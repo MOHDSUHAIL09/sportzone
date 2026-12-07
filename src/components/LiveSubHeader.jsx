@@ -219,7 +219,7 @@ export default function LiveSubHeader() {
       {/* Mobile Row 2: Black Vertical-Divider Category Strip (CRASH | LOTTERY | SPORTS | OUR CASINO | LIVE CASINO | SLOTS | FANTASY) */}
       <nav className="ex-mob-black-strip d-lg-none" aria-label="Mobile quick sections">
         {[
-          { label: 'CRASH', to: '/casino?cat=all', isCrash: true },
+          { label: 'CRASH', to: '/aviator', isCrash: true },
           { label: 'LOTTERY', to: '/casino?cat=matka' },
           { label: 'SPORTS', to: '/' },
           { label: 'OUR CASINO', to: '/casino?cat=teenpatti' },

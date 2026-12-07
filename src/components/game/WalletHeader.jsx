@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { RotateCw, Flame, Wallet, Volume2 } from 'lucide-react';
 import { sound } from '../../utils/audio.js';
 import { useColor } from '../../context/ColorContext.jsx';
+import { useUser } from '../../context/UserContext.jsx';
 
 export const WalletHeader = () => {
   const [isRotating, setIsRotating] = useState(false);
   const { dashboard } = useColor();
+  const { userData} = useUser();
 
   const handleRefresh = () => {
     if (isRotating) return;
@@ -94,7 +96,7 @@ export const WalletHeader = () => {
               whiteSpace: 'nowrap'
             }}
           >
-            ₹{Number(dashboard?.currentamt ?? 0).toLocaleString(
+            ₹{Number(userData?.TopupWallet ?? 0).toLocaleString(
               'en-IN',
               {
                 minimumFractionDigits: 2,

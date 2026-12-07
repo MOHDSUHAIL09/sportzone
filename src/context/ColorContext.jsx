@@ -39,7 +39,7 @@ export const ColorProvider = ({ children }) => {
 
       if (data.result === "true" && data.response) {
         setDashboard(data.response);
-        currentGameIdRef.current = data.response.gameid;   // ✅ Ref update
+        currentGameIdRef.current = data.response.gameid;   
         return data.response;
       } else {
         throw new Error("API returned result: false");
