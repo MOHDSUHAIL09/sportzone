@@ -285,6 +285,14 @@ export default function TopHeader({ onToggleMobileSidebar }) {
                     >
                       Account Statement
                     </Link>
+                                 <Link
+                      to="/wallet"
+                      className="ex-demo-menu-item"
+                      role="menuitem"
+                      onClick={() => setDemoOpen(false)}
+                    >
+                      Wallet
+                    </Link>
                     <Link
                       to="/current-bet"
                       className="ex-demo-menu-item"
@@ -334,12 +342,12 @@ export default function TopHeader({ onToggleMobileSidebar }) {
                       Change Password
                     </Link>
 
-                    <Link to="/superadmin/login" className="ex-demo-admin-cta" role="menuitem" onClick={() => setDemoOpen(false)}>
+                    {/* <Link to="/superadmin/login" className="ex-demo-admin-cta" role="menuitem" onClick={() => setDemoOpen(false)}>
                       Super Admin Login
                     </Link>
                     <Link to="/admin/login" className="ex-demo-admin-cta is-secondary" role="menuitem" onClick={() => setDemoOpen(false)}>
                       Admin Login
-                    </Link>
+                    </Link> */}
                     <div className="ex-demo-menu-sep" />
                     <button
                       type="button"

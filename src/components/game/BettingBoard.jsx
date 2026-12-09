@@ -2,92 +2,104 @@ import React from 'react';
 import { sound } from '../../utils/audio.js';
 import { LotteryBall } from './LotteryBall.jsx';
 
-export const BettingBoard = ({
-  onSelectBet,
-  isLocked,
-  secondsRemaining,
-}) => {
-  const handlePick = (choice) => {
-    if (isLocked) return;
+const colors = [
+  { value: 'green', label: 'Green', multiplier: 2, background: '#00b977' },
+  { value: 'violet', label: 'Violet', multiplier: 4.5, background: '#b245f7' },
+  { value: 'red', label: 'Red', multiplier: 2, background: '#fe4949' },
+];
 
-    sound.playClick();
-    onSelectBet(choice);
+const sizes = [
+  {
+    value: 'big',
+    label: 'Big (5-9)',
+    text: 'Big',
+    background: 'linear-gradient(to right, #ff9900, #ffa826)',
+    borderRadius: '25px 0 0 25px',
+  },
+  {
+    value: 'small',
+    label: 'Small (0-4)',
+    text: 'Small',
+    background: 'linear-gradient(to right, #59a7ff, #4596fa)',
+    borderRadius: '0 25px 25px 0',
+  },
+];
+
+const multiplierStyle = {
+  background: 'rgba(255,255,255,0.20)',
+  padding: '2px 5px',
+  borderRadius: 4,
+  fontSize: 10,
+  fontWeight: 700,
+  lineHeight: '14px',
+  whiteSpace: 'nowrap',
+};
+
+const countdownStyle = {
+  width: 'clamp(55px, 20vw, 76px)',
+  height: 110,
+  background: '#198a54',
+  borderRadius: 12,
+  display: 'grid',
+  placeItems: 'center',
+  color: '#fff',
+  fontSize: 72,
+  fontWeight: 900,
+  lineHeight: 1,
+  fontFamily: 'Inter, Arial, sans-serif',
+  boxShadow: '0 5px 15px rgba(0,0,0,0.2)',
+};
+
+export const BettingBoard = ({ onSelectBet, isLocked, secondsRemaining }) => {
+  const showCountdownCards = secondsRemaining > 0 && secondsRemaining <= 5;
+  const interactionStyle = {
+    cursor: isLocked ? 'not-allowed' : 'pointer',
+    opacity: isLocked ? 0.5 : 1,
   };
 
-  const showCountdownCards =
-    secondsRemaining <= 5 && secondsRemaining > 0;
-
   const buttonStyle = {
+    ...interactionStyle,
     width: '100%',
-    height: '32px',
+    height: 32,
     minWidth: 0,
     padding: '0 8px',
-    border: 'none',
-    borderRadius: '7px',
-    color: '#ffffff',
-    fontSize: '12px',
+    border: 0,
+    borderRadius: 7,
+    color: '#fff',
+    fontSize: 12,
     fontWeight: 700,
     lineHeight: 'normal',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: '3px',
+    gap: 3,
     boxSizing: 'border-box',
-    cursor: isLocked ? 'not-allowed' : 'pointer',
-    opacity: isLocked ? 0.5 : 1,
     transition: 'all 0.15s ease',
   };
 
-  const multiplierStyle = {
-    background: 'rgba(255,255,255,0.20)',
-    padding: '2px 5px',
-    borderRadius: '4px',
-    fontSize: '10px',
-    fontWeight: 700,
-    lineHeight: '14px',
-    whiteSpace: 'nowrap',
-  };
+  function handlePick(choice) {
+    if (isLocked) return;
 
-  const countdownStyle = {
-    width: 'clamp(55px, 20vw, 76px)',
-    height: '110px',
-    background: '#198a54',
-    borderRadius: '12px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: '#ffffff',
-    fontSize: '72px',
-    fontWeight: 900,
-    lineHeight: 1,
-    fontFamily: 'Inter, Arial, sans-serif',
-    boxShadow: '0 5px 15px rgba(0,0,0,0.2)',
-  };
+    sound.playClick();
+    onSelectBet(choice);
+  }
 
   return (
-    <div
-      style={{
-        width: '100%',
-        padding: '0 10px',
-        marginTop: '3px',
-        boxSizing: 'border-box',
-      }}
-    >
+    <div style={{ width: '100%', padding: '0 10px', marginTop: 3, boxSizing: 'border-box' }}>
       <div
         style={{
           position: 'relative',
           background: '#e6e6e6',
-          borderRadius: '12px',
-          padding: '9px',
+          borderRadius: 12,
+          padding: 9,
           display: 'flex',
           flexDirection: 'column',
-          gap: '9px',
+          gap: 9,
           overflow: 'hidden',
           boxSizing: 'border-box',
           boxShadow: '0 1px 3px rgba(0,0,0,0.06)',
         }}
       >
-        {/* Countdown Overlay */}
         {showCountdownCards && (
           <div
             style={{
@@ -96,129 +108,50 @@ export const BettingBoard = ({
               zIndex: 30,
               background: 'rgba(0,0,0,0.60)',
               backdropFilter: 'blur(1px)',
-              borderRadius: '12px',
+              borderRadius: 12,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '10px',
+              gap: 10,
+              padding: 10,
+              userSelect: 'none',
             }}
           >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-                userSelect: 'none',
-              }}
-            >
-              <div style={countdownStyle}>0</div>
-
-              <div style={countdownStyle}>
-                {secondsRemaining}
-              </div>
-            </div>
+            <div style={countdownStyle}>0</div>
+            <div style={countdownStyle}>{secondsRemaining}</div>
           </div>
         )}
 
-        {/* Colors Row */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-            gap: '6px',
-            width: '100%',
-          }}
-        >
-          {/* Green Button */}
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={() =>
-              handlePick({
-                type: 'color',
-                value: 'green',
-                label: 'Green',
-                multiplier: 2,
-              })
-            }
-            style={{
-              ...buttonStyle,
-              background: '#00b977',
-            }}
-          >
-            <span>Green</span>
-            <span style={multiplierStyle}>2X</span>
-          </button>
-
-          {/* Violet Button */}
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={() =>
-              handlePick({
-                type: 'color',
-                value: 'violet',
-                label: 'Violet',
-                multiplier: 4.5,
-              })
-            }
-            style={{
-              ...buttonStyle,
-              background: '#b245f7',
-            }}
-          >
-            <span>Violet</span>
-            <span style={multiplierStyle}>4.5X</span>
-          </button>
-
-          {/* Red Button */}
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={() =>
-              handlePick({
-                type: 'color',
-                value: 'red',
-                label: 'Red',
-                multiplier: 2,
-              })
-            }
-            style={{
-              ...buttonStyle,
-              background: '#fe4949',
-            }}
-          >
-            <span>Red</span>
-            <span style={multiplierStyle}>2X</span>
-          </button>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+          {colors.map(({ value, label, multiplier, background }) => (
+            <button
+              key={value}
+              type="button"
+              disabled={isLocked}
+              onClick={() => handlePick({ type: 'color', value, label, multiplier })}
+              style={{ ...buttonStyle, background }}
+            >
+              <span>{label}</span>
+              <span style={multiplierStyle}>{multiplier}X</span>
+            </button>
+          ))}
         </div>
 
-        {/* Number Balls Grid */}
         <div
           style={{
             background: '#f6f7f9',
             padding: '6px 4px',
-            borderRadius: '10px',
+            borderRadius: 10,
             display: 'grid',
             gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-            columnGap: '4px',
-            rowGap: '5px',
-            width: '100%',
-            boxSizing: 'border-box',
+            columnGap: 4,
+            rowGap: 5,
           }}
         >
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (
+          {Array.from({ length: 10 }, (_, number) => (
             <div
-              key={num}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '1px',
-                minWidth: 0,
-              }}
+              key={number}
+              style={{ display: 'grid', justifyItems: 'center', gap: 1, minWidth: 0 }}
             >
               <button
                 type="button"
@@ -226,128 +159,46 @@ export const BettingBoard = ({
                 onClick={() =>
                   handlePick({
                     type: 'number',
-                    value: String(num),
-                    label: `Number ${num}`,
+                    value: String(number),
+                    label: 'Number ' + number,
                     multiplier: 9,
                   })
                 }
-                title={`Bet on Number ${num} (9X)`}
+                title={'Bet on Number ' + number + ' (9X)'}
                 className="transition-transform active:scale-95"
                 style={{
-                  width: '38px',
-                  height: '38px',
-                  minWidth: 0,
+                  ...interactionStyle,
+                  width: 38,
+                  height: 38,
                   padding: 0,
-                  margin: 0,
-                  border: 'none',
+                  border: 0,
                   borderRadius: '50%',
                   background: 'transparent',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  cursor: isLocked
-                    ? 'not-allowed'
-                    : 'pointer',
-                  opacity: isLocked ? 0.5 : 1,
+                  display: 'grid',
+                  placeItems: 'center',
                   boxSizing: 'border-box',
-                  lineHeight: 0,
                 }}
               >
-                <LotteryBall
-                  number={num}
-                  size={38}
-                />
+                <LotteryBall number={number} size={38} />
               </button>
-
-              <span
-                style={{
-                  fontSize: '10px',
-                  lineHeight: '13px',
-                  fontWeight: 400,
-                  color: '#6b7280',
-                }}
-              >
-                9X
-              </span>
+              <span style={{ fontSize: 10, lineHeight: '13px', color: '#6b7280' }}>9X</span>
             </div>
           ))}
         </div>
 
-        {/* Big / Small Buttons */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-            width: '100%',
-            borderRadius: '25px',
-            overflow: 'hidden',
-          }}
-        >
-          {/* Big Button */}
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={() =>
-              handlePick({
-                type: 'size',
-                value: 'big',
-                label: 'Big (5-9)',
-                multiplier: 2,
-              })
-            }
-            style={{
-              ...buttonStyle,
-              height: '33px',
-              padding: '0 12px',
-              borderRadius: '25px 0 0 25px',
-              background:
-                'linear-gradient(to right, #ff9900, #ffa826)',
-            }}
-          >
-            <span>Big</span>
-
-            <span
-              style={{
-                ...multiplierStyle,
-                borderRadius: '20px',
-              }}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', borderRadius: 25, overflow: 'hidden' }}>
+          {sizes.map(({ value, label, text, background, borderRadius }) => (
+            <button
+              key={value}
+              type="button"
+              disabled={isLocked}
+              onClick={() => handlePick({ type: 'size', value, label, multiplier: 2 })}
+              style={{ ...buttonStyle, height: 33, padding: '0 12px', background, borderRadius }}
             >
-              2X
-            </span>
-          </button>
-
-          {/* Small Button */}
-          <button
-            type="button"
-            disabled={isLocked}
-            onClick={() =>
-              handlePick({
-                type: 'size',
-                value: 'small',
-                label: 'Small (0-4)',
-                multiplier: 2,
-              })
-            }
-            style={{
-              ...buttonStyle,
-              height: '33px',
-              padding: '0 12px',
-              borderRadius: '0 25px 25px 0',
-              background:
-                'linear-gradient(to right, #59a7ff, #4596fa)',
-            }}
-          >
-            <span>Small</span>
-
-            <span
-              style={{
-                ...multiplierStyle,
-                borderRadius: '20px',
-              }}
-            >
-              2X
-            </span>
-          </button>
+              <span>{text}</span>
+              <span style={{ ...multiplierStyle, borderRadius: 20 }}>2X</span>
+            </button>
+          ))}
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Minus, Plus, Check } from 'lucide-react';
 import { sound } from '../../utils/audio.js';
 
@@ -15,6 +16,13 @@ export const BetSlipModal = ({
   const [quantity, setQuantity] = useState(1);
   const [agreed, setAgreed] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
@@ -25,7 +33,8 @@ export const BetSlipModal = ({
 
   const effectiveQty = quantity < 1 ? 1 : quantity;
   const totalAmount = contractMoney * multiplier * effectiveQty;
-  const canAfford = balance >= totalAmount;
+  const canAfford = Number.isFinite(balance) && Number.isFinite(totalAmount) &&
+    totalAmount > 0 && balance >= totalAmount;
 
   let themeColor = '#f84d43';
   let headerBackground = '#f84d43';
@@ -79,11 +88,11 @@ export const BetSlipModal = ({
 
   const handleSubmit = () => {
     if (!agreed) {
-      alert('Please agree to the pre-sale rules to place bet');
+      setToast({ message: 'Please agree to the pre-sale rules to place bet' });
       return;
     }
     if (!canAfford) {
-      alert('Insufficient wallet balance. Please add more chips!');
+      setToast({ message: 'Insufficient wallet balance. Please add more chips!' });
       return;
     }
     const finalQty = quantity < 1 ? 1 : quantity;
@@ -108,6 +117,33 @@ export const BetSlipModal = ({
       }`}
       style={{zIndex: "999999"}}
     >
+
+      {toast && createPortal(
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            zIndex: 10000000,
+            top: '50%',
+            left: '50%',
+            transform: 'translate(-50%, -50%)',
+            width: 'max-content',
+            maxWidth: 'calc(100vw - 32px)',
+            boxSizing: 'border-box',
+            padding: '12px 16px',
+            borderRadius: 10,
+            backgroundColor: '#242938',
+            color: '#fff',
+            fontSize: 14,
+            textAlign: 'center',
+            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.25)',
+            pointerEvents: 'none',
+          }}
+        >
+          {toast.message}
+        </div>,
+        document.body
+      )}
       <div
         onClick={handleClose}
         className={`absolute inset-0 bg-black/55 backdrop-blur-[2px] transition-opacity duration-300 ease-out ${
@@ -275,10 +311,9 @@ export const BetSlipModal = ({
 
           <button
             onClick={handleSubmit}
-            disabled={!canAfford}
             style={{ backgroundColor: canAfford ? themeColor : '#cbd5e1' }}
             className={`w-[64%] py-3.5 text-white font-bold text-sm tracking-wide transition cursor-pointer active:brightness-95 text-center ${
-              !canAfford ? 'cursor-not-allowed opacity-60' : ''
+              !canAfford ? 'opacity-60' : ''
             }`}
           >
             Total amount ₹{totalAmount.toFixed(2)}
@@ -288,4 +323,3 @@ export const BetSlipModal = ({
     </div>
   );
 };
-

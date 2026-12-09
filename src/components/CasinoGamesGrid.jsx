@@ -113,8 +113,8 @@ function getMarketRuleSummary(engine) {
       return 'Market Rule: 32-card deck only (6–K: 6=6 … J=11, Q=12, K=13) added to base 8/9/10/11. Highest total wins (ties redraw).';
     case 'roulette':
       return 'Market Rule: European single-zero wheel (0–36) with official Red/Black pockets. Red/Black pay 2.00x; Zero (0) pays 36.00x.';
-    case 'dice':
-      return 'Market Rule: 3 dice (Doli Dana / Sic Bo). Small (4–10) & Big (11–17) lose on Any Triple; Any Triple pays 24.00x.';
+    // case 'dice':
+    //   return 'Market Rule: 3 dice (Doli Dana / Sic Bo). Small (4–10) & Big (11–17) lose on Any Triple; Any Triple pays 24.00x.';
     case 'cricket':
       return 'Market Rule: Live over ball settlement — Dot/Wicket, 1–3 Runs, or 4/6 Boundary based on official ball outcome.';
     case 'football':
@@ -894,8 +894,29 @@ export default function CasinoGamesGrid({
       {/* Exact 10-Column Dense Square Game Tile Grid */}
 <div className="ex-games-grid">
   {filtered.map((game) => {
+    if (game.id === 'sic-bo') {
+      return (
+        <div key={game.id} className={`ex-game-tile ex-theme-${game.theme}`}>
+          <Link
+            to="/sicbo"
+            className="ex-tile-artwork"
+            aria-label="Play Sic Bo"
+            style={{ display: 'block', textDecoration: 'none' }}
+          >
+            <GamePosterArt game={game} />
+            <div className="ex-tile-scrim" aria-hidden="true" />
+            <div className="ex-tile-poster-title">{game.posterTitle}</div>
+          </Link>
+
+          <div className="ex-tile-footer">{game.title}</div>
+        </div>
+      );
+    }
+
     const isFootball = game.engine === 'football';
     const Component = isFootball ? Link : 'button';
+
+    
 
     return (
       <Component

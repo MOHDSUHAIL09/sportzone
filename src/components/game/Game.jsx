@@ -14,6 +14,7 @@ import { HowToPlayModal } from './HowToPlayModal.jsx';
 import { WinResultModal } from './WinResultModal.jsx';
 import { sound } from '../../utils/audio.js';
 import { useColor } from '../../context/ColorContext.jsx';
+import { useUser } from '../../context/UserContext.jsx';
 import '../../assets/css/Main.css'
 
 const GAME_NAME = 'WinGo 30 second';
@@ -29,8 +30,8 @@ export default function Game() {
     fetchDashboard,
   } = useColor();
 
-  // ✅ Real balance from server
-  const balance = Number(dashboard?.currentamt || 0);
+  const { userData, refreshData } = useUser();
+  const balance = Number(userData?.WorkingWallet ?? 0);
 
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [activeTab, setActiveTab] = useState('history');
@@ -48,6 +49,8 @@ export default function Game() {
 
   const toastTimerRef = useRef(null);
   const scrollAreaRef = useRef(null);
+  const betRequestPending = useRef(false);
+  const [walletResultVersion, setWalletResultVersion] = useState(0);
 
   const currentPeriod = dashboard?.gameid || '------------';
   const secondsRemaining = clientSeconds;
@@ -68,6 +71,31 @@ export default function Game() {
       setToastMessage((curr) => (curr === msg ? null : curr));
     }, 2800);
   }, []);
+
+  // The game result can arrive before the server credits the wallet.
+  useEffect(() => {
+    if (!walletResultVersion) return;
+
+    void refreshData();
+    const timers = [2000, 5000, 10000].map((delay) =>
+      setTimeout(() => { void refreshData(); }, delay)
+    );
+
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, [walletResultVersion, refreshData]);
+
+  // Keep the displayed balance current if settlement arrives after the result checks.
+  useEffect(() => {
+    if (!userData?.regno) return;
+
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible' && !betRequestPending.current) {
+        void refreshData();
+      }
+    }, 20000);
+
+    return () => clearInterval(timer);
+  }, [userData?.regno, refreshData]);
 
   // ✅ Sound toggle
   const toggleSound = () => {
@@ -125,6 +153,7 @@ export default function Game() {
       }
     }
     if (!updates.size) return;
+    setWalletResultVersion((version) => version + 1);
     setUserBets(prev => prev.map(b => updates.has(b.id)
       ? { ...b, ...updates.get(b.id) } : b));
     if (modalBets.length && latestResult) {
@@ -134,15 +163,32 @@ export default function Game() {
 
   // ✅ Bet submission
   const handleConfirmBet = async (choice, totalAmount) => {
+    if (betRequestPending.current) return;
+
+    if (isLocked) {
+      showToast('Betting is closed for this round.');
+      return;
+    }
+
     const Regno = sessionStorage.getItem('Regno');
 
     if (!Regno) {
-      alert('Session expired. Please login again.');
+      showToast('Session expired. Please login again.');
       return;
     }
 
     if (!dashboard?.gameid) {
-      alert('Game ID not available. Please wait...');
+      showToast('Game ID not available. Please wait...');
+      return;
+    }
+
+    if (!Number.isFinite(totalAmount) || totalAmount <= 0) {
+      showToast('Enter a valid bet amount.');
+      return;
+    }
+
+    if (!Number.isFinite(balance) || balance < totalAmount) {
+      showToast('Insufficient working wallet balance.');
       return;
     }
 
@@ -161,42 +207,50 @@ export default function Game() {
     }
 
     const submittedPeriod = String(dashboard.gameid);
-    const result = await placeBet({
-      gameId: submittedPeriod,
-      gameName,
-      regNo: Number(Regno),
-      amount: totalAmount,
-      bet: betValue,
-    });
+    betRequestPending.current = true;
+    try {
+      const result = await placeBet({
+        gameId: submittedPeriod,
+        gameName,
+        regNo: Number(Regno),
+        amount: totalAmount,
+        bet: betValue,
+      });
 
-    if (!result.success) {
-      sound.playLoss();
-      alert(`Bet failed: ${result.error}`);
-      return;
+      if (!result?.success) {
+        sound.playLoss();
+        showToast(`Bet failed: ${result?.error || 'Please try again.'}`);
+        return;
+      }
+
+      // ✅ Memory me save karo (evaluation ke liye)
+      const historyItem = {
+        id: `${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+        period: submittedPeriod,
+        type: choice.type,
+        value: choice.value,
+        label: choice.label,
+        betType: choice.type,
+        betValue: choice.value,
+        betLabel: choice.label,
+        status: 'pending',
+        winAmount: null,
+        resultNumber: null,
+        amount: Number(totalAmount),
+        mode: '30s',
+        timestamp: Date.now(),
+      };
+      setUserBets(prev => [historyItem, ...prev]);
+
+      sound.playBetPlace();
+      showToast(`Bet placed: ${choice.label} (₹${totalAmount})`);
+      await Promise.allSettled([fetchDashboard(Regno), refreshData()]);
+    } catch {
+      showToast('Could not confirm the bet. Check My history before trying again.');
+      await refreshData();
+    } finally {
+      betRequestPending.current = false;
     }
-
-    // ✅ Memory me save karo (evaluation ke liye)
-    const historyItem = {
-      id: `${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      period: submittedPeriod,
-      type: choice.type,
-      value: choice.value,
-      label: choice.label,
-      betType: choice.type,
-      betValue: choice.value,
-      betLabel: choice.label,
-      status: 'pending',
-      winAmount: null,
-      resultNumber: null,
-      amount: Number(totalAmount),
-      mode: '30s',
-      timestamp: Date.now(),
-    };
-    setUserBets(prev => [historyItem, ...prev]);
-
-    sound.playBetPlace();
-    showToast(`Bet placed: ${choice.label} (₹${totalAmount})`);
-    fetchDashboard(Regno);
   };
 
   return (
@@ -278,6 +332,11 @@ export default function Game() {
 
             <BettingBoard
               onSelectBet={(choice) => {
+                if (!Number.isFinite(balance) || balance < 1) {
+                  showToast('Insufficient working wallet balance.');
+                  return;
+                }
+
                 setSelectedBetChoice(choice);
                 setPresetMultiplier(1);
               }}
