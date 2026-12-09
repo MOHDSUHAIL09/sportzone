@@ -171,6 +171,8 @@ export default function Poker() {
         <iframe
           key={launchKey}
           src={current.url}
+
+          
           title="Poker 1-Day"
           allow="autoplay; fullscreen"
           allowFullScreen
